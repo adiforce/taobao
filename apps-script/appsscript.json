@@ -1,5 +1,5 @@
 {
-  "timeZone": "Asia/Taipei",
+  "timeZone": "Etc/GMT-8",
   "dependencies": {},
   "exceptionLogging": "STACKDRIVER",
   "runtimeVersion": "V8",

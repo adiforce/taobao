@@ -29,6 +29,8 @@
   nav::-webkit-scrollbar { display:none; }
   nav button { flex:0 0 auto; border:0; background:none; font:inherit; font-size:15px; color:var(--sub); padding:12px 14px 11px; cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
   nav button:hover { color:var(--text); }
+  nav .nb { display:inline-block; min-width:18px; margin-left:5px; padding:0 6px; border-radius:999px; background:var(--accent); color:#fff; font-size:12px; font-weight:600; line-height:18px; text-align:center; vertical-align:1px; }
+  nav .nb:empty { display:none; }
   nav button.on { color:var(--text); font-weight:600; border-bottom-color:var(--accent); }
 
   main { max-width:1440px; margin:0 auto; padding:20px 20px 120px; }
@@ -273,8 +275,9 @@
     <button class="ibtn" onclick="load()" title="重新整理" aria-label="重新整理">↻</button>
   </div>
   <nav id="nav">
-    <button data-t="orders" class="on">訂單</button>
-    <button data-t="batches">集運單</button>
+    <button data-t="orders" class="on">訂單<span class="nb" id="nb-orders"></span></button>
+    <button data-t="want">待購<span class="nb" id="nb-want"></span></button>
+    <button data-t="batches">集運單<span class="nb" id="nb-batches"></span></button>
     <button data-t="settle">結算</button>
     <button data-t="pay">付款紀錄</button>
     <button data-t="set">設定</button>
@@ -314,6 +317,27 @@
       <div class="pact"><label class="chip"><input type="checkbox" id="b-hidedone" checked onchange="renderBatches()"> 隱藏已完成</label><button class="btn pri" onclick="openBatch()">＋ 新增集運單</button></div>
     </div>
     <div class="tablewrap"><table id="b-table"></table></div>
+  </section>
+
+  <!-- 待購 -->
+  <section id="t-want" class="hide">
+    <div class="phead"><div><h2>待購商品</h2><div class="desc">先貼連結、品名、型號、數量；買了之後按「轉訂單」，只要補運單編號、金額和購買日</div></div></div>
+    <div class="card">
+      <div class="ch"><b id="w-title">加入待購</b></div>
+      <div class="form">
+        <label class="full">商品連結（可貼淘寶分享文字，會自動抓網址）<input id="w-link" inputmode="url" placeholder="https://" oninput="autoName()"></label>
+        <label class="full">品名<input id="w-name"></label>
+        <label>型號／規格<input id="w-model" placeholder="顏色、尺寸…"></label>
+        <label>數量<input type="number" id="w-qty" min="1" step="1" value="1" inputmode="numeric"></label>
+        <label>WHO<select id="w-who"></select></label>
+        <label>備註<input id="w-note"></label>
+        <div class="full" style="display:flex;justify-content:flex-end;gap:8px"><button class="btn hide" id="w-cancel" onclick="resetWant()">取消編輯</button><button class="btn pri" id="w-save" onclick="saveWant()">加入</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="ch"><b>待購清單</b><span class="muted" id="w-sum"></span></div>
+      <div class="tablewrap"><table id="w-table"></table></div>
+    </div>
   </section>
 
   <!-- 結算 -->
@@ -476,6 +500,28 @@
   <div class="actions"><button class="btn" onclick="closeM('m-stmt')">關閉</button><button class="btn pri" onclick="copyStmt()">複製（貼到 LINE）</button></div>
 </div></div>
 
+<div class="modal-bg" id="m-ana"><div class="modal">
+  <h3>📈 消費分析 <span id="an-who"></span></h3>
+  <div class="bar"><select id="an-mode" onchange="buildAna()"><option value="m">按月看</option><option value="y">按年看</option></select><select id="an-range" onchange="buildAna()"></select><span class="muted" style="font-size:13px">金額＝商品＋運費（還沒集運的只算商品），依訂單日期歸月份</span></div>
+  <div id="an-sum" class="muted" style="margin:4px 0 8px"></div>
+  <div id="an-chart"></div>
+  <div class="ch" style="margin-top:14px"><b>每年消費</b></div>
+  <div class="tablewrap"><table id="an-year"></table></div>
+  <div class="actions"><button class="btn" onclick="closeM('m-ana')">關閉</button></div>
+</div></div>
+
+<div class="modal-bg" id="m-w2o"><div class="modal">
+  <h3>轉成訂單</h3>
+  <div id="w2o-name" style="margin-bottom:12px;font-weight:500"></div>
+  <div class="form">
+    <label class="full"><span>運單編號 <b style="color:var(--bad)">＊必填</b></span><input id="w2o-track" inputmode="numeric"></label>
+    <label><span>金額 ¥（含運） <b style="color:var(--bad)">＊必填</b></span><input type="number" id="w2o-cny" step="0.01" inputmode="decimal"></label>
+    <label>購買日<input type="date" id="w2o-date"></label>
+  </div>
+  <div class="muted" style="font-size:13px;margin-top:10px">匯率會依購買日自動帶入；WHO、連結、型號（寫進備註）沿用待購資料</div>
+  <div class="actions"><button class="btn" onclick="closeM('m-w2o')">取消</button><button class="btn pri" onclick="doW2O()">轉成訂單</button></div>
+</div></div>
+
 <div id="toast"></div>
 
 <script>
@@ -549,14 +595,19 @@ function renderAll() {
   $('s-payer').innerHTML = opts(s.people, null, s.payer);
   $('s-rcps').value = s.recipients.join('\n'); $('s-addrs').value = s.addresses.join('\n'); $('s-carriers').value = s.carriers.join('\n');
   $('s-people').value = s.people.join('\n'); $('s-statuses').value = s.statuses.join('\n'); $('s-methods').value = s.methods.join('\n');
-  renderOrders(); renderBatches(); renderSettle(); renderPay();
+  renderOrders(); renderWant(); renderBatches(); renderSettle(); renderPay();
+  var unb = D.orders.filter(function (o) { return !String(o.batch).trim(); }).length, nw = (D.wants || []).length;     // 頁籤提示：未集運訂單數、待購數
+  $('nb-orders').textContent = unb || ''; $('nb-orders').title = unb + ' 筆訂單還沒集運';
+  var nbt = D.batches.filter(function (b) { return !batchDone(b); }).length;     // 集運單：底下訂單還沒全部「已完成」的
+  $('nb-batches').textContent = nbt || ''; $('nb-batches').title = nbt + ' 張集運單還沒完成';
+  $('nb-want').textContent = nw || ''; $('nb-want').title = nw + ' 項待購';
 }
 
 /* ---------- 分頁 ---------- */
 function showTab(t) {
   curTab = t;
   Array.prototype.forEach.call($('nav').children, function (b) { b.classList.toggle('on', b.getAttribute('data-t') === t); });
-  ['orders', 'batches', 'settle', 'pay', 'set'].forEach(function (k) { $('t-' + k).classList.toggle('hide', k !== t); });
+  ['orders', 'want', 'batches', 'settle', 'pay', 'set'].forEach(function (k) { $('t-' + k).classList.toggle('hide', k !== t); });
   window.scrollTo(0, 0);
 }
 $('nav').addEventListener('click', function (e) {
@@ -567,6 +618,23 @@ $('nav').addEventListener('click', function (e) {
 /* ---------- 訂單 ---------- */
 var LOCKED = ['集運回台', '已完成'];
 function isLocked(o) { return LOCKED.indexOf(o.status) >= 0; }
+var RATE_MIN = 4.0, RATE_MAX = 5.2;   // 人民幣兌台幣合理範圍，超出就警示（要調整改這兩個數字）
+function rateIssue(cny, rate) {       // 金額 > 0 才檢查：'none'＝沒匯率、'low'／'high'＝異常
+  if (!(Number(cny) > 0)) return '';
+  var r = Number(rate);
+  if (!(r > 0)) return 'none';
+  return r < RATE_MIN ? 'low' : r > RATE_MAX ? 'high' : '';
+}
+function rateWarn(cny, rate) {        // 回傳列表上的警示小標籤 HTML
+  var i = rateIssue(cny, rate);
+  return i === 'none' ? ' <span class="bad" style="font-weight:600">⚠ 無匯率</span>' : i ? ' <span class="warn" style="font-weight:600">⚠ 匯率偏' + (i === 'low' ? '低' : '高') + '</span>' : '';
+}
+function rateCheck(cny, rate, what) {  // 儲存前檢查：沒匯率擋下；異常則詢問。回傳 true＝可繼續
+  var i = rateIssue(cny, rate);
+  if (i === 'none') { toast(what + '金額大於 0，匯率必填', true); return false; }
+  if (i) return confirm(what + '匯率 ' + rate + ' 看起來偏' + (i === 'low' ? '低' : '高') + '（正常約 ' + RATE_MIN + '～' + RATE_MAX + '）。\n\n仍要儲存嗎？');
+  return true;
+}
 function noW(o) { return !(Number(o.weight) > 0); }
 function missing(o) {      // 資料不完整的訂單不能勾選（WHO、運單、重量要有，品名可空白；金額可空，對方自己下標的只分攤集運費）
   var m = [];
@@ -605,7 +673,7 @@ function renderOrders() {
       '<td>' + esc(String(o.date).slice(2)) + '</td><td class="wrap ttl ied" onclick="inlineEdit(this,\'name\',' + idq + ')">' + (String(o.name).trim() ? esc(o.name) : '<span class="warn">未填品名</span>') + dyTag(o) + '<span class="pen">✎</span>' + (o.link ? '<a class="plink" href="' + esc(o.link) + '" target="_blank" rel="noopener" title="開啟商品頁" onclick="event.stopPropagation()">↗</a>' : '') + (o.note ? '<span class="nicon dnote" title="' + esc(o.note) + '" data-n="' + esc(o.note) + '" onclick="event.stopPropagation();toast(this.dataset.n)">註</span>' : '') + (miss.length ? '<div class="bad" style="font-size:12px">缺：' + esc(miss.join('、')) + '</div>' : '') + '</td>' +
       '<td class="wrap' + (String(o.track).trim() && !o.dup ? ' mn' : '') + (o.dup ? ' dup' : '') + '" style="word-break:break-all">' + (String(o.track).trim() ? esc(o.track) : '<span class="warn">未填</span>') + (o.dup ? ' ⚠重複' : '') + '</td>' +
       '<td class="n ied" onclick="inlineEdit(this,\'weight\',' + idq + ')">' + (noW(o) ? (o.batch ? '<span class="warn">未填</span>' : '<span class="muted">-</span>') : fmt(o.weight)) + '<span class="pen">✎</span></td><td>' + whoTag(o.who) + '</td>' +
-      '<td class="n mn">' + fmt(o.cny) + '<div class="muted ied" onclick="inlineEdit(this,\'rate\',' + idq + ')">× ' + fmt(o.rate, 3) + '<span class="pen">✎</span></div></td>' +
+      '<td class="n mn">' + fmt(o.cny) + '<div class="muted ied" onclick="inlineEdit(this,\'rate\',' + idq + ')">× ' + (Number(o.rate) > 0 ? fmt(o.rate, 3) : '—') + rateWarn(o.cny, o.rate) + '<span class="pen">✎</span></div></td>' +
       '<td class="n"><b>' + fmt(o.total) + '</b>' + (o.batch ? '<div class="muted sm2"' + (o.share === '' ? '' : ' title="運費權重 ' + fmt(o.share, 5) + '"') + '>' + fmt(o.twd) + ' ＋ 運 ' + fmt(o.ship) + '</div>' : '<div class="muted sm2">未含運費</div>') + '</td>' +
       '<td class="wrap">' + (lk ? '<a href="' + esc(lk) + '" target="_blank" rel="noopener">' + esc(o.batch) + '</a>' : esc(o.batch)) + '</td>' +
       '<td><span class="tag s-' + esc(o.status) + '">' + esc(o.status) + '</span>' + (isLocked(o) ? ' <span title="已鎖定：要改請先刪除整張集運單">🔒</span>' : '') + '</td><td class="wrap muted mn onlym">' + clip(o.note) + '</td>' +
@@ -710,9 +778,9 @@ function ratesOf(rec) {                     // 編輯舊資料用它當初凍結
 }
 function calcOrder() {
   var s = ratesOf(editId ? D.orders.filter(function (x) { return x.id === editId; })[0] : null), g = parseFloat($('o-cny').value), rate = parseFloat($('o-rate').value);
-  if (isNaN(g) || isNaN(rate)) { $('o-prev').textContent = '填入金額與匯率後顯示台幣試算'; return; }
+  if (isNaN(g) || isNaN(rate)) { $('o-prev').innerHTML = g > 0 ? '<span class="bad">⚠ 金額大於 0，請填匯率</span>' : '填入金額與匯率後顯示台幣試算'; return; }
   var f1 = g * s.fee, f2 = (g + f1) * s.card, rw = (g + f1 + f2) * s.reward, twd = r2((g + f1 + f2 - rw) * rate);
-  $('o-prev').innerHTML = '淘寶手續費 ¥' + fmt(f1) + '　刷卡手續費 ¥' + fmt(f2) + '　刷卡回饋 -¥' + fmt(rw) + '<br><b>商品台幣約 ' + fmt(twd) + '</b>（運費等集運單與重量確定後由試算表自動分攤）';
+  $('o-prev').innerHTML = '淘寶手續費 ¥' + fmt(f1) + '　刷卡手續費 ¥' + fmt(f2) + '　刷卡回饋 -¥' + fmt(rw) + '<br><b>商品台幣約 ' + fmt(twd) + '</b>（運費等集運單與重量確定後由試算表自動分攤）' + rateWarn(g, rate);
 }
 function saveOrder() {
   if ($('o-who').value === '__new') { toast('請先按「加入」新增人員，或改選現有人員', true); return; }
@@ -721,6 +789,7 @@ function saveOrder() {
   var again = !editId && $('o-again').checked;
   var tk = String(o.track).trim();
   if (!tk) { toast('運單編號必填', true); $('o-track').focus(); return; }
+  if (!rateCheck(o.cny, o.rate, '商品')) { $('o-rate').focus(); return; }
   if (tk) {   // 運單已存在 → 提示撞到哪幾筆（只提醒，按確定仍可存）
     var same = D.orders.filter(function (x) { return x.id !== editId && String(x.track).trim().toLowerCase() === tk.toLowerCase(); });
     if (same.length && !confirm('運單 ' + tk + ' 已經有 ' + same.length + ' 筆：\n\n' + same.slice(0, 8).map(function (x) {
@@ -749,7 +818,7 @@ function renderBatches() {
     var miss = D.orders.filter(function (o) { return o.batch === b.name && noW(o); }).length;
     var p = b.link ? parseLink(b.link) : null;
     h += '<tr><td><a href="#" class="bn" data-b="' + esc(b.name) + '" onclick="toggleBatch(this.dataset.b);return false">' + (OPEN[b.name] ? '▾ ' : '▸ ') + esc(b.name) + '</a><div class="muted sm2">' + esc(b.date) + '</div></td>' +
-      '<td class="n">' + fmt(b.kg) + ' × ' + fmt(b.unit) + ' ＝ <b>¥' + fmt(b.cny) + '</b><div class="muted sm2">× ' + fmt(b.rate, 3) + ' ＝ NT$ ' + fmt(b.twd) + '</div></td>' +
+      '<td class="n">' + fmt(b.kg) + ' × ' + fmt(b.unit) + ' ＝ <b>¥' + fmt(b.cny) + '</b><div class="muted sm2">× ' + (Number(b.rate) > 0 ? fmt(b.rate, 3) : '—') + rateWarn(b.cny, b.rate) + ' ＝ NT$ ' + fmt(b.twd) + '</div></td>' +
       '<td class="n">' + fmt(b.count, 0) + ' 件' + (miss ? ' <b class="bad">缺' + miss + '</b>' : '') + '<div class="sm2"><span class="muted">' + fmt(b.wsum, 1) + ' kg</span> <span' + (bad ? ' class="warn" style="background:#fffbeb;padding:0 4px;border-radius:4px"' : ' class="muted"') + '>(' + fmt(b.wdiff, 1) + ')</span></div></td>' +
       '<td class="n">' + fmt(b.itemTwd) + '</td><td class="n"><b>' + fmt(b.total) + '</b></td>' +
       '<td>' + (b.link ? '<a href="' + esc(b.link) + '" target="_blank" rel="noopener">查貨態 ↗</a>' + (p && p.car ? '<div class="muted sm2">' + esc(p.car) + ' ' + esc(p.num) + '</div>' : '') : '<span class="muted">-</span>') + '</td>' +
@@ -886,15 +955,16 @@ function autoShip() {
 }
 function calcBatch() {
   var s = ratesOf(editBatch ? D.batches.filter(function (x) { return x.name === editBatch; })[0] : null), g = parseFloat($('b-cny').value), rate = parseFloat($('b-rate').value);
-  if (isNaN(g) || isNaN(rate)) { $('b-prev').textContent = '填入運費 ¥ 與匯率後顯示台幣'; return; }
+  if (isNaN(g) || isNaN(rate)) { $('b-prev').innerHTML = g > 0 ? '<span class="bad">⚠ 運費大於 0，請填匯率</span>' : '填入運費 ¥ 與匯率後顯示台幣'; return; }
   var f1 = g * s.fee, f2 = (g + f1) * s.card;
-  $('b-prev').innerHTML = '運費台幣約 <b>' + fmt(r2((g + f1 + f2) * (1 - s.reward) * rate)) + '</b>（與訂單相同的手續費／回饋算法）。實際單價有時不是 kg × 單價，運費 ¥ 可手動改。';
+  $('b-prev').innerHTML = '運費台幣約 <b>' + fmt(r2((g + f1 + f2) * (1 - s.reward) * rate)) + '</b>（與訂單相同的手續費／回饋算法）。實際單價有時不是 kg × 單價，運費 ¥ 可手動改。' + rateWarn(g, rate);
 }
 function saveBatch() {
   var link = buildLink();
   var b = { oldName: editBatch, name: $('b-name').value, date: $('b-date').value, kg: $('b-kg').value, unit: $('b-unit').value,
     cny: $('b-cny').value, rate: $('b-rate').value, link: link, addr: $('b-addr').value, rcp: $('b-rcp').value, note: $('b-note').value };
   var newBatch = '';
+  if (!rateCheck(b.cny, b.rate, '運費')) { $('b-rate').focus(); return; }
   run(editBatch ? 'updateBatch' : 'addBatch', [b], editBatch ? '已儲存' : '').then(function (name) {
     if (!editBatch && BATCH_SEL) newBatch = name;
     if (BATCH_SEL && !editBatch) return run('bulkAssign', [BATCH_SEL, name, $('b-st').value], '已建立集運單，並歸入 ' + BATCH_SEL.length + ' 筆訂單').then(function () { SEL = {}; });
@@ -919,7 +989,7 @@ function renderSettle() {
   st.persons.forEach(function (p) {
     var due = R(p.due), paid = R(p.paid), pend = R(p.pending), isNum = typeof p.unpaid === 'number', un = due - paid;
     tDue += due; tPaid += paid; tPend += pend; if (isNum) tUn += un;
-    h += '<div class="kpi"><div class="kh">' + whoTag(p.who) + '<button class="btn sm" data-w="' + esc(p.who) + '" onclick="openStmt(this.dataset.w)">對帳單</button></div>' +
+    h += '<div class="kpi"><div class="kh">' + whoTag(p.who) + '<span style="display:flex;gap:6px"><button class="btn sm" data-w="' + esc(p.who) + '" onclick="openAna(this.dataset.w)">消費分析</button><button class="btn sm" data-w="' + esc(p.who) + '" onclick="openStmt(this.dataset.w)">對帳單</button></span></div>' +
       '<div><div class="kl">' + (isNum ? '未付' : '代墊人，不用收款') + '</div><div class="kv ' + (isNum ? (un > 0 ? 'bad' : 'ok') : 'muted') + '">' + (isNum ? fmt(un, 0) : '—') + '</div></div>' +
       '<div class="kr"><span>應付</span><b>' + fmt(due, 0) + '</b></div><div class="kr"><span>已付</span><b>' + fmt(paid, 0) + '</b></div>' +
       (pend ? '<div class="kr"><span>待出貨（未計運費）</span><b>' + fmt(pend, 0) + '</b></div>' : '') + '</div>';
@@ -951,6 +1021,143 @@ function renderSettle() {
     });
   });
   $('u-table').innerHTML = cnt ? u : '<tr><td class="ok">✔ 每個批次都已收齊</td></tr>'; applySort('u-table');
+}
+/* ---------- 待購 ---------- */
+var editWant = null, W2O_ID = '';
+function guessTitle(t) {            // 從淘寶分享文字猜品名：優先「」，其次【】（略過平台名），最後取網址以外的文字；只取前 10 個字
+  t = String(t || ''); var m, c = [];
+  m = t.match(/[「『]([^」』]{2,})[」』]/); if (m) c.push(m[1]);
+  t.replace(/【([^】]{2,})】/g, function (_, x) { if (!/^(淘宝|淘寶|天猫|天貓|tmall|taobao|手机淘宝|手機淘寶)/i.test(x.trim())) c.push(x); return _; });
+  var rest = t.replace(/https?:\/\/\S+/g, ' ').replace(/[「」『』【】]/g, ' ')
+    .replace(/[￥$€£][A-Za-z0-9]{6,}[￥$€£]?/g, ' ')
+    .replace(/(复制这段描述后打开|複製這段描述後打開|后打开|後打開|点击链接|點擊連結|点击|點擊|直接打开|直接打開|打开淘宝|打開淘寶|复制这段描述|複製這段描述|复制|複製|手机淘宝|手機淘寶|淘宝|淘寶|天猫|天貓|Tmall)/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+  if (rest.length >= 2) c.push(rest);
+  return Array.from(String(c[0] || '').trim()).slice(0, 10).join('');
+}
+function autoName() {               // 貼上淘寶分享文字：連結欄只留網址，品名欄空白時自動填前 10 個字
+  var el = $('w-link'), t = el.value, u = cleanUrl(t);
+  if (!/https?:\/\//i.test(t) || t.trim().length <= u.length + 1) return;      // 只有純網址就不處理
+  var g = guessTitle(t);
+  if (g && !$('w-name').value.trim()) $('w-name').value = g;
+  el.value = u;
+}
+function wantName(w) { return String(w.name).trim() + (Number(w.qty) > 1 ? '*' + w.qty : ''); }
+function renderWant() {
+  var ws = D.wants || [], keep = $('w-who').value;
+  $('w-who').innerHTML = opts(D.settings.people, null, keep || D.settings.payer);
+  $('w-sum').textContent = ws.length + ' 項';
+  var h = '<tr><th>WHO</th><th>品名</th><th>型號</th><th>連結</th><th></th></tr>';
+  ws.slice().reverse().forEach(function (w) {
+    var q = '\'' + esc(w.id) + '\'';
+    h += '<tr><td>' + whoTag(w.who) + '</td><td class="wrap ttl">' + esc(w.name) + (Number(w.qty) > 1 ? ' <b>×' + esc(w.qty) + '</b>' : '') + (w.note ? '<div class="muted sm2">' + esc(w.note) + '</div>' : '') + '</td>' +
+      '<td class="wrap">' + esc(w.model) + '</td><td>' + (w.link ? '<a href="' + esc(w.link) + '" target="_blank" rel="noopener">連結 ↗</a>' : '<span class="muted">-</span>') + '</td>' +
+      '<td style="white-space:nowrap"><button class="btn sm pri" onclick="openW2O(' + q + ')">轉訂單</button> <button class="btn sm" onclick="editW(' + q + ')">編輯</button> <button class="btn sm danger" onclick="delWant(' + q + ')">刪</button></td></tr>';
+  });
+  $('w-table').innerHTML = ws.length ? h : '<tr><td class="muted">還沒有待購商品</td></tr>';
+}
+function resetWant() {
+  editWant = null; ['w-link', 'w-name', 'w-model', 'w-note'].forEach(function (k) { $(k).value = ''; }); $('w-qty').value = 1;
+  $('w-title').textContent = '加入待購'; $('w-save').textContent = '加入'; $('w-cancel').classList.add('hide');
+}
+function saveWant() {
+  var w = { id: editWant, link: cleanUrl($('w-link').value), name: $('w-name').value, model: $('w-model').value, qty: $('w-qty').value, who: $('w-who').value, note: $('w-note').value };
+  if (!String(w.name).trim()) { toast('品名必填', true); $('w-name').focus(); return; }
+  var ed = !!editWant;
+  run(ed ? 'updateWant' : 'addWant', [w], ed ? '已儲存' : '已加入待購').then(function () { resetWant(); return load(); }).catch(function () {});
+}
+function editW(id) {
+  var w = (D.wants || []).filter(function (x) { return x.id === id; })[0]; if (!w) return;
+  editWant = id; $('w-link').value = w.link; $('w-name').value = w.name; $('w-model').value = w.model; $('w-qty').value = w.qty; $('w-who').value = w.who; $('w-note').value = w.note;
+  $('w-title').textContent = '編輯待購 ' + id; $('w-save').textContent = '儲存'; $('w-cancel').classList.remove('hide');
+  window.scrollTo(0, 0); $('w-name').focus();
+}
+function delWant(id) {
+  var w = (D.wants || []).filter(function (x) { return x.id === id; })[0]; if (!w) return;
+  if (!confirm('刪除待購「' + wantName(w) + '」？')) return;
+  if (editWant === id) resetWant();
+  run('deleteWant', [id], '已刪除').then(load).catch(function () {});
+}
+function openW2O(id) {
+  var w = (D.wants || []).filter(function (x) { return x.id === id; })[0]; if (!w) return;
+  W2O_ID = id; $('w2o-name').innerHTML = whoTag(w.who) + ' ' + esc(wantName(w)) + (w.model ? '<div class="muted sm2">型號：' + esc(w.model) + '</div>' : '');
+  $('w2o-track').value = ''; $('w2o-cny').value = ''; $('w2o-date').value = today(); openM('m-w2o'); $('w2o-track').focus();
+}
+function doW2O() {
+  var track = $('w2o-track').value.trim(), cny = $('w2o-cny').value, date = $('w2o-date').value;
+  if (!track) { toast('運單編號必填', true); $('w2o-track').focus(); return; }
+  if (cny === '' || isNaN(Number(cny))) { toast('金額必填', true); $('w2o-cny').focus(); return; }
+  if (!date) { toast('購買日必填', true); return; }
+  var same = D.orders.filter(function (x) { return String(x.track).trim().toLowerCase() === track.toLowerCase(); });
+  if (same.length && !confirm('運單 ' + track + ' 已經有 ' + same.length + ' 筆訂單。\n\n仍要轉成訂單嗎？')) return;
+  run('wantToOrder', [W2O_ID, { track: track, cny: cny, date: date }]).then(function (r) {
+    closeM('m-w2o');
+    var iss = rateIssue(cny, r.rate);
+    if (r.fallback) toast('已轉成訂單 ' + r.id + '；取不到匯率，暫用預設 ' + r.rate + '，請到訂單確認', true);
+    else if (iss) toast('已轉成訂單 ' + r.id + '；匯率 ' + r.rate + ' 偏' + (iss === 'low' ? '低' : '高') + '，請確認', true);
+    else toast('已轉成訂單 ' + r.id);
+    return load();
+  }).catch(function () {});
+}
+
+/* ---------- 個人消費分析（每月曲線＋每年合計） ---------- */
+var ANA_WHO = '';
+function anaAmt(o) { return Number(o.total) || Number(o.twd) || 0; }
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+function openAna(who) {
+  if (!WITHDONE) { needDone().then(function () { openAna(who); }); return; }
+  ANA_WHO = who; $('an-who').textContent = '— ' + who;
+  var yrs = {}; D.orders.forEach(function (o) { if (o.who === who && o.date) yrs[String(o.date).slice(0, 4)] = 1; });
+  $('an-range').innerHTML = '<option value="12">近 12 個月</option><option value="all">全部月份</option>' +
+    Object.keys(yrs).sort().reverse().map(function (y) { return '<option value="' + y + '">' + y + ' 年</option>'; }).join('');
+  $('an-mode').value = 'm'; $('an-range').value = '12'; buildAna(); openM('m-ana');
+}
+function buildAna() {
+  var who = ANA_WHO, rows = D.orders.filter(function (o) { return o.who === who && o.date; }), byM = {}, byY = {};
+  rows.forEach(function (o) {
+    var m = String(o.date).slice(0, 7), y = m.slice(0, 4), a = anaAmt(o);
+    byM[m] = (byM[m] || 0) + a;
+    var Y = byY[y] || (byY[y] = { sum: 0, n: 0, ms: {} }); Y.sum += a; Y.n++; Y.ms[m] = 1;
+  });
+  var rg = $('an-range').value, months = [], now = new Date(), i, byYear = $('an-mode').value === 'y', unit = byYear ? '年' : '月';
+  $('an-range').style.display = byYear ? 'none' : '';
+  if (byYear) {
+    var yk = Object.keys(byY).sort();
+    if (yk.length) for (i = Number(yk[0]); i <= Number(yk[yk.length - 1]); i++) months.push(String(i));
+  } else if (rg === '12') { for (i = 11; i >= 0; i--) { var d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(d.getFullYear() + '-' + pad2(d.getMonth() + 1)); } }
+  else if (rg === 'all') {
+    var ks = Object.keys(byM).sort();
+    if (ks.length) { var y0 = Number(ks[0].slice(0, 4)), m0 = Number(ks[0].slice(5)), y1 = Number(ks[ks.length - 1].slice(0, 4)), m1 = Number(ks[ks.length - 1].slice(5));
+      while (y0 < y1 || (y0 === y1 && m0 <= m1)) { months.push(y0 + '-' + pad2(m0)); if (++m0 > 12) { m0 = 1; y0++; } } }
+  } else { for (i = 1; i <= 12; i++) months.push(rg + '-' + pad2(i)); }
+  var vals = months.map(function (m) { return Math.round(byYear ? (byY[m] ? byY[m].sum : 0) : (byM[m] || 0)); }), tot = vals.reduce(function (a, b) { return a + b; }, 0);
+  var active = vals.filter(function (v) { return v > 0; }).length, mx = Math.max.apply(null, vals.concat([0])), mi = vals.indexOf(mx);
+  $('an-sum').innerHTML = months.length && tot ? '區間合計 <b>' + fmt(tot, 0) + '</b>　有消費' + unit + '均 <b>' + fmt(tot / active, 0) + '</b>　最高 <b>' + fmt(mx, 0) + '</b>（' + months[mi] + (byYear ? ' 年' : '') + '）' : '這個區間沒有消費紀錄';
+  $('an-chart').innerHTML = months.length ? anaSvg(months, vals) : '';
+  var ys = Object.keys(byY).sort().reverse(), ymax = Math.max.apply(null, ys.map(function (y) { return byY[y].sum; }).concat([1]));
+  var t = '<tr><th>年度</th><th class="n">筆數</th><th class="n">消費合計</th><th class="n">有消費月均</th><th style="width:34%"></th></tr>';
+  ys.forEach(function (y) {
+    var Y = byY[y], nm = Object.keys(Y.ms).length;
+    t += '<tr><td>' + y + '</td><td class="n">' + Y.n + '</td><td class="n"><b>' + fmt(Math.round(Y.sum), 0) + '</b></td><td class="n">' + fmt(Math.round(Y.sum / nm), 0) + '</td>' +
+      '<td><div style="height:10px;border-radius:5px;background:var(--accent);opacity:.8;width:' + Math.max(2, Y.sum / ymax * 100) + '%"></div></td></tr>';
+  });
+  $('an-year').innerHTML = ys.length ? t : '<tr><td class="muted">沒有資料</td></tr>';
+}
+function anaSvg(months, vals) {          // 手刻折線圖，不用外部套件
+  var W = 640, H = 230, L = 52, R = 14, T = 14, B = 30, n = months.length, mx = Math.max.apply(null, vals.concat([1]));
+  var step = Math.pow(10, Math.floor(Math.log(mx) / Math.LN10)), top = Math.ceil(mx / step) * step;
+  if (top / step < 3) { step /= 2; top = Math.ceil(mx / step) * step; }
+  var X = function (i) { return L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1)); }, Y = function (v) { return T + (H - T - B) * (1 - v / top); };
+  var g = '', k;
+  for (k = 0; k <= top + 1e-9; k += step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(k) + '" y2="' + Y(k) + '" stroke="#e7e5e4"/><text x="' + (L - 6) + '" y="' + (Y(k) + 4) + '" text-anchor="end" font-size="11" fill="#78716c">' + fmt(k, 0) + '</text>';
+  var every = n > 30 ? 6 : n > 14 ? 3 : 1, pts = [], dots = '', xl = '';
+  months.forEach(function (m, i) {
+    pts.push(X(i) + ',' + Y(vals[i]));
+    dots += '<circle cx="' + X(i) + '" cy="' + Y(vals[i]) + '" r="3.5" fill="#ea580c"><title>' + m + '：' + fmt(vals[i], 0) + '</title></circle>';
+    if (i % every === 0 || i === n - 1) xl += '<text x="' + X(i) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="11" fill="#78716c">' + (m.length === 4 ? m + '年' : n > 14 ? m.slice(2) : Number(m.slice(5)) + '月') + '</text>';
+  });
+  var area = 'M' + X(0) + ',' + Y(0) + ' L' + pts.join(' L') + ' L' + X(n - 1) + ',' + Y(0) + ' Z';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + g + '<path d="' + area + '" fill="#ea580c" opacity=".1"/><polyline points="' + pts.join(' ') + '" fill="none" stroke="#ea580c" stroke-width="2.2" stroke-linejoin="round"/>' + dots + xl + '</svg>';
 }
 function markPaid(btn) {            // 補登一筆付款：金額預設＝該批未付，可改
   var w = btn.dataset.w, b = btn.dataset.b, a = prompt(w + ' ' + b + '\n已收金額（台幣）：', btn.dataset.a);

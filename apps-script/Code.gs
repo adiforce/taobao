@@ -4,7 +4,7 @@
  * 只寫入「輸入欄」，計算欄（手續費、運費分攤、總額…）全部由試算表公式負責。
  */
 var SS_ID = '';
-var SH = { orders: '訂單', batches: '運費批次', pay: '付款紀錄', settle: '結算', set: '設定' };
+var SH = { orders: '訂單', batches: '運費批次', pay: '付款紀錄', settle: '結算', set: '設定', want: '待購' };
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
@@ -68,6 +68,7 @@ function getAll_(withDone) {
     orders: withDone ? all : all.filter(function (o) { return o.status !== '已完成'; }),
     batches: getBatches_(),
     payments: getPayments_(),
+    wants: getWants_(),
     settle: getSettle_()
   };
 }
@@ -199,6 +200,84 @@ function deleteOrder_(id) {
     s.deleteRow(row);
     return true;
   });
+}
+
+/* ---------- 待購商品（沒有這個分頁就在第一次新增時自動建立） ---------- */
+var WANT_HEAD_ = ['編號', '加入日', 'WHO', '品名', '型號', '數量', '商品連結', '備註'];
+function wantSheet_() {
+  var s = ss_().getSheetByName(SH.want);
+  if (!s) {
+    s = ss_().insertSheet(SH.want);
+    s.getRange(1, 1, 1, WANT_HEAD_.length).setValues([WANT_HEAD_]).setFontWeight('bold');
+    s.setFrozenRows(1);
+    s.getRange(1, 7, s.getMaxRows(), 1).setNumberFormat('@');
+  }
+  return s;
+}
+function getWants_() {
+  var s = ss_().getSheetByName(SH.want);
+  if (!s) return [];
+  var last = lastRow_(s);
+  if (last < 2) return [];
+  return s.getRange(2, 1, last - 1, 8).getValues().map(function (r) {
+    return { id: String(r[0]), date: d2s_(r[1]), who: String(r[2]), name: String(r[3]), model: String(r[4]),
+      qty: Number(r[5]) || 1, link: String(r[6]), note: String(r[7]) };
+  });
+}
+function wantRow_(w, id, date) {
+  if (!w.who) throw new Error('WHO 必填');
+  if (!String(w.name || '').trim()) throw new Error('品名必填');
+  var q = Math.floor(Number(w.qty)); if (!(q >= 1)) q = 1;
+  return [id, date, w.who, String(w.name).trim(), String(w.model || '').trim(), q, String(w.link || '').trim(), String(w.note || '').trim()];
+}
+function addWant_(w) {
+  return withLock_(function () {
+    var s = wantSheet_(), last = lastRow_(s), max = 0;
+    if (last >= 2) s.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) {
+      var n = parseInt(String(r[0]).replace(/\D/g, ''), 10); if (n > max) max = n;
+    });
+    var id = 'W' + ('0000' + (max + 1)).slice(-4), row = last + 1;
+    ensureRows_(s, row);
+    s.getRange(row, 2).setNumberFormat('yyyy/mm/dd');
+    s.getRange(row, 7).setNumberFormat('@');
+    s.getRange(row, 1, 1, 8).setValues([wantRow_(w, id, s2d_(Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd')))]);
+    return id;
+  });
+}
+function updateWant_(w) {
+  return withLock_(function () {
+    var s = wantSheet_(), row = findRow_(s, 1, w.id);
+    if (row < 0) throw new Error('找不到待購商品 ' + w.id + '，請重新整理');
+    var old = s.getRange(row, 2).getValue();
+    s.getRange(row, 7).setNumberFormat('@');
+    s.getRange(row, 1, 1, 8).setValues([wantRow_(w, w.id, old)]);
+    return true;
+  });
+}
+function deleteWant_(id) {
+  return withLock_(function () {
+    var s = wantSheet_(), row = findRow_(s, 1, id);
+    if (row < 0) throw new Error('找不到待購商品 ' + id);
+    s.deleteRow(row);
+    return true;
+  });
+}
+function wantToOrder_(id, f) {              // 待購 → 訂單：品名＝原品名（數量大於 1 才加 *數量），型號寫進備註，連結帶到商品連結欄；轉完刪除待購
+  var s = wantSheet_(), row = findRow_(s, 1, id);
+  if (row < 0) throw new Error('找不到待購商品 ' + id + '，請重新整理');
+  var track = String(f.track || '').trim();
+  if (!track) throw new Error('運單編號必填');
+  if (f.cny === '' || f.cny === null || isNaN(Number(f.cny))) throw new Error('金額必填');
+  if (!f.date) throw new Error('購買日必填');
+  var r = s.getRange(row, 1, 1, 8).getValues()[0], qty = Number(r[5]) || 1;
+  var name = String(r[3]).trim() + (qty > 1 ? '*' + qty : '');
+  var note = (String(r[4]).trim() ? '型號：' + String(r[4]).trim() : '') + (String(r[7]).trim() ? (String(r[4]).trim() ? '　' : '') + String(r[7]).trim() : '');
+  var st = getSettings_(), rate, fallback = false;
+  try { rate = getRate_(f.date).rate; } catch (e) { rate = st.defRate; fallback = true; }
+  var oid = addOrder_({ date: f.date, name: name, track: track, weight: '', who: String(r[2]), cny: f.cny, rate: rate,
+    batch: '', status: st.statuses[0] || '已下單', note: note, link: String(r[6]) });
+  withLock_(function () { var rr = findRow_(s, 1, id); if (rr > 0) s.deleteRow(rr); });
+  return { id: oid, rate: rate, fallback: fallback };
 }
 
 /* ---------- 運費批次 ---------- */
@@ -473,7 +552,8 @@ var API_ = {
   getAll: getAll_, addOrder: addOrder_, updateOrder: updateOrder_, deleteOrder: deleteOrder_,
   addBatch: addBatch_, updateBatch: updateBatch_, deleteBatch: deleteBatch_, doneBatch: doneBatch_,
   addPayment: addPayment_, deletePayment: deletePayment_, saveSettings: saveSettings_,
-  addPerson: addPerson_, bulkAssign: bulkAssign_, splitOrder: splitOrder_, setWeights: setWeights_, setName: setName_, setRate: setRate_, getRate: getRate_
+  addPerson: addPerson_, bulkAssign: bulkAssign_, splitOrder: splitOrder_, setWeights: setWeights_, setName: setName_, setRate: setRate_, getRate: getRate_,
+  addWant: addWant_, updateWant: updateWant_, deleteWant: deleteWant_, wantToOrder: wantToOrder_
 };
 
 function api(token, fn, args) {                    // 唯一的資料入口（token 已不使用，保留參數是為了相容前端）
