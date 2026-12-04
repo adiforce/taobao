@@ -30,6 +30,7 @@
   .tag.dy { background:#f0f9ff; color:#0369a1; font-size:11px; padding:1px 7px; margin-left:4px; }
   .tag.paid { background:var(--ok-s); color:var(--ok); }
   .tag.unpaid { background:#fef2f2; color:var(--bad); }
+  .tag.over { background:#fffbeb; color:#b45309; }
   .wtag { display:inline-block; padding:2px 10px; border-radius:999px; font-size:13px; font-weight:500; }
   table { border-collapse:separate; border-spacing:0; width:100%; }
   th, td { padding:7px 9px; border-bottom:1px solid var(--line2); text-align:left; white-space:nowrap; vertical-align:middle; }
@@ -154,15 +155,17 @@ function pickP(w) {
 }
 function renderP() {
   var d = PD; if (!d) return;
-  var all = $('showpaid').checked, list = d.batches.filter(function (b) { return all || b.unpaid > 0.5; });
+  var all = $('showpaid').checked, list = d.batches.filter(function (b) { return all || Math.abs(b.unpaid) > 0.5; });
+  var over = 0; d.batches.forEach(function (b) { if (b.unpaid < -0.5) over -= b.unpaid; });
   var ok = d.unpaid <= 0.5;
   var h = '<div class="big"><div><div class="k">應付</div><div class="v ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓ 已付清' : fmt(d.unpaid, 0)) + '</div></div></div>';
   if (d.otherPaid > 0.5) h += '<div class="note" style="margin:-6px 0 8px">已付款中有 ' + fmt(d.otherPaid, 0) + ' 未指定集運單，下方各集運單的「尚欠」未扣除這筆。</div>';
+  if (over > 0.5) h += '<div class="note" style="margin:-6px 0 8px">有集運單多付了 ' + fmt(over, 0) + '，已從上方應付扣除（見下方「溢付」）。</div>';
   if (!list.length) h += '<div class="muted" style="padding:10px 0">沒有未付款的集運單 🎉</div>';
   list.forEach(function (b) {
     var tw = 0, ts = 0, tk = 0;
     h += '<div class="bh"><b>📦 ' + esc(b.name) + '</b>' + stTag(b.status) + '<span class="muted">應付 ' + fmt(b.due, 0) + '　已付 ' + fmt(b.paid, 0) + '</span>' +
-      (b.unpaid > 0.5 ? '<span class="tag unpaid">尚欠 ' + fmt(b.unpaid, 0) + '</span>' : '<span class="tag paid">✓ 已付款</span>') + '</div>' +
+      (b.unpaid > 0.5 ? '<span class="tag unpaid">尚欠 ' + fmt(b.unpaid, 0) + '</span>' : b.unpaid < -0.5 ? '<span class="tag over">溢付 ' + fmt(-b.unpaid, 0) + '</span>' : '<span class="tag paid">✓ 已付款</span>') + '</div>' +
       '<div class="shtl"><table class="sht"><tr><th>品名</th><th>單號</th><th class="n">重量</th><th class="n">商品</th><th class="n">運費</th><th class="n">小計</th></tr>';
     b.rows.forEach(function (o) {
       var a = Number(o.twd) || 0, sh = Number(o.ship) || 0, k = Number(o.weight) || 0; tw += a; ts += sh; tk += k;
@@ -198,6 +201,7 @@ function render(b) {
   b.persons.forEach(function (p) {
     var due = p.a + p.s, st;
     if (p.payer) st = '<span class="tag">代墊人</span>';
+    else if (p.paid - due > 0.5) st = '<span class="tag over">溢付 ' + fmt(p.paid - due, 0) + '</span>';
     else if (p.paid > 0 && p.paid + 0.5 >= due) st = '<span class="tag paid">✓ 已付款</span>';
     else if (p.paid > 0) st = '<span class="tag unpaid">尚欠 ' + fmt(due - p.paid, 0) + '</span>';
     else st = '<span class="tag unpaid">未付款</span>';
