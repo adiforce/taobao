@@ -556,7 +556,10 @@ var API_ = {
   addWant: addWant_, updateWant: updateWant_, deleteWant: deleteWant_, wantToOrder: wantToOrder_
 };
 
-function api(token, fn, args) {                    // 唯一的資料入口（token 已不使用，保留參數是為了相容前端）
+function api(token, fn, args, reload) {            // 唯一的資料入口（token 已不使用，保留參數是為了相容前端）
   if (!Object.prototype.hasOwnProperty.call(API_, fn)) throw new Error('未知的操作：' + fn);
-  return API_[fn].apply(null, args || []);
+  var r = API_[fn].apply(null, args || []);
+  // reload＝{ done: true/false }：寫完順便回傳最新資料，前端不用再呼叫一次 getAll（少一次來回）
+  if (reload && fn !== 'getAll') return { r: r, all: getAll_(!!reload.done) };
+  return r;
 }

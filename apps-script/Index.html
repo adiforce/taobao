@@ -543,17 +543,22 @@ function busy(on, block) {
   if (MASKN > 0) $('mask').classList.add('on');
   else MASKT = setTimeout(function () { if (MASKN === 0) $('mask').classList.remove('on'); }, 120);   // 連續多步驟（建集運單→歸入→重載）之間不閃爍
 }
-function run(fn, args, okMsg) {
+function runR(fn, args, okMsg) { return run(fn, args, okMsg, true); }   // 寫入＋同一次呼叫帶回最新資料並重畫
+function run(fn, args, okMsg, reload) {
   var blk = fn !== 'getRate';      // 背景查匯率不擋畫面
   busy(true, blk);
   return new Promise(function (res, rej) {
-    var g = google.script.run.withSuccessHandler(function (r) { busy(false, blk); if (okMsg) toast(okMsg); res(r); })
+    var g = google.script.run.withSuccessHandler(function (r) {
+        busy(false, blk);
+        if (reload && r && r.all) { D = r.all; renderAll(); r = r.r; }
+        if (okMsg) toast(okMsg); res(r);
+      })
       .withFailureHandler(function (e) {
         busy(false, blk);
         var m = e && e.message ? e.message : String(e);
         toast(m.replace(/^Error:\s*/, ''), true); rej(e);
       });
-    g.api(TOKEN, fn, args || []);
+    g.api(TOKEN, fn, args || [], reload ? { done: WITHDONE } : null);
   });
 }
 function opts(list, blank, sel) {
@@ -737,8 +742,8 @@ function inlineEdit(td, field, id) {      // 在列表上直接改品名 / 重�
     if (done) return; done = true;
     var v = inp.value.trim();
     if (v === old.trim()) { td.innerHTML = html; return; }
-    (field === 'name' ? run('setName', [id, v], '已更新') : field === 'rate' ? run('setRate', [id, v], '已更新') : run('setWeights', [[{ id: id, weight: v }]], '已更新'))
-      .then(load).catch(function () { td.innerHTML = html; });
+    (field === 'name' ? runR('setName', [id, v], '已更新') : field === 'rate' ? runR('setRate', [id, v], '已更新') : runR('setWeights', [[{ id: id, weight: v }]], '已更新'))
+      .catch(function () { td.innerHTML = html; });
   }
   inp.onblur = commit;
   inp.onkeydown = function (e) { if (e.key === 'Enter') inp.blur(); else if (e.key === 'Escape') { done = true; td.innerHTML = html; } };
@@ -746,8 +751,7 @@ function inlineEdit(td, field, id) {      // 在列表上直接改品名 / 重�
 function whoChange() { $('o-newwho').classList.toggle('hide', $('o-who').value !== '__new'); if ($('o-who').value === '__new') $('o-newwho-in').focus(); }
 function addPersonInline() {
   var n = $('o-newwho-in').value.trim(); if (!n) return;
-  run('addPerson', [n], '已加入 ' + n).then(function () { return run('getAll', [WITHDONE]); }).then(function (d) {
-    D = d; renderAll();
+  runR('addPerson', [n], '已加入 ' + n).then(function () {
     $('o-who').innerHTML = opts(D.settings.people, null, n) + '<option value="__new">＋ 新增人員…</option>';
     whoChange();
   }).catch(function () {});
@@ -796,16 +800,16 @@ function saveOrder() {
       return x.id + '　' + (String(x.name).trim() || '（未填品名）') + '（' + x.who + '，' + x.date + '）';
     }).join('\n') + (same.length > 8 ? '\n…' : '') + '\n\n仍要儲存嗎？')) return;
   }
-  run(editId ? 'updateOrder' : 'addOrder', [o], '已儲存').then(function () {
+  runR(editId ? 'updateOrder' : 'addOrder', [o], '已儲存').then(function () {
     lastRate = o.rate;
-    if (again) { editOrderKeep = { who: o.who, date: o.date, rate: o.rate }; closeM('m-order'); return load().then(function () { openOrder(); }); }
-    editOrderKeep = {}; closeM('m-order'); return load();
+    if (again) { editOrderKeep = { who: o.who, date: o.date, rate: o.rate }; closeM('m-order'); openOrder(); return; }
+    editOrderKeep = {}; closeM('m-order');
   }).catch(function () {});
 }
 function delOrder(id) {
   var o = D.orders.filter(function (x) { return x.id === id; })[0];
   if (!confirm('確定刪除？\n' + o.id + ' ' + o.name + '（' + o.who + '）')) return;
-  run('deleteOrder', [id], '已刪除').then(load).catch(function () {});
+  runR('deleteOrder', [id], '已刪除').catch(function () {});
 }
 
 /* ---------- 集運單 ---------- */
@@ -965,21 +969,22 @@ function saveBatch() {
     cny: $('b-cny').value, rate: $('b-rate').value, link: link, addr: $('b-addr').value, rcp: $('b-rcp').value, note: $('b-note').value };
   var newBatch = '';
   if (!rateCheck(b.cny, b.rate, '運費')) { $('b-rate').focus(); return; }
-  run(editBatch ? 'updateBatch' : 'addBatch', [b], editBatch ? '已儲存' : '').then(function (name) {
+  var follow = !!(BATCH_SEL && !editBatch);     // 要接著歸入訂單時，由 bulkAssign 那次帶回資料
+  (follow ? run : runR)(editBatch ? 'updateBatch' : 'addBatch', [b], editBatch ? '已儲存' : '').then(function (name) {
     if (!editBatch && BATCH_SEL) newBatch = name;
-    if (BATCH_SEL && !editBatch) return run('bulkAssign', [BATCH_SEL, name, $('b-st').value], '已建立集運單，並歸入 ' + BATCH_SEL.length + ' 筆訂單').then(function () { SEL = {}; });
-  }).then(function () { closeM('m-batch'); return load(); }).then(function () { if (newBatch) batchShip(newBatch); }).catch(function () {});
+    if (follow) return runR('bulkAssign', [BATCH_SEL, name, $('b-st').value], '已建立集運單，並歸入 ' + BATCH_SEL.length + ' 筆訂單').then(function () { SEL = {}; renderOrders(); });
+  }).then(function () { closeM('m-batch'); if (newBatch) batchShip(newBatch); }).catch(function () {});
 }
 function delBatch(name) {
   var bb = D.batches.filter(function (x) { return x.name === name; })[0], cnt = Math.max(D.orders.filter(function (o) { return o.batch === name; }).length, bb ? bb.count : 0);
   if (!confirm('刪除集運單「' + name + '」？' + (cnt ? '\n\n底下 ' + cnt + ' 筆訂單會放回「未集運」，狀態是「集運回台」「已完成」的會還原成「在集運倉」。' : '') + '\n（已登記的付款紀錄不會動）')) return;
-  run('deleteBatch', [name], '已刪除').then(load).catch(function () {});
+  runR('deleteBatch', [name], '已刪除').catch(function () {});
 }
 
 function doneBatch(name) {
   var n = D.orders.filter(function (o) { return o.batch === name && o.status !== '已完成'; }).length;
   if (!confirm('集運單「' + name + '」已完成？\n\n底下 ' + n + ' 筆訂單會改成「已完成」。')) return;
-  run('doneBatch', [name], '已完成').then(load).catch(function () {});
+  runR('doneBatch', [name], '已完成').catch(function () {});
 }
 
 /* ---------- 結算 ---------- */
@@ -1064,7 +1069,7 @@ function saveWant() {
   var w = { id: editWant, link: cleanUrl($('w-link').value), name: $('w-name').value, model: $('w-model').value, qty: $('w-qty').value, who: $('w-who').value, note: $('w-note').value };
   if (!String(w.name).trim()) { toast('品名必填', true); $('w-name').focus(); return; }
   var ed = !!editWant;
-  run(ed ? 'updateWant' : 'addWant', [w], ed ? '已儲存' : '已加入待購').then(function () { resetWant(); return load(); }).catch(function () {});
+  runR(ed ? 'updateWant' : 'addWant', [w], ed ? '已儲存' : '已加入待購').then(function () { resetWant(); }).catch(function () {});
 }
 function editW(id) {
   var w = (D.wants || []).filter(function (x) { return x.id === id; })[0]; if (!w) return;
@@ -1076,7 +1081,7 @@ function delWant(id) {
   var w = (D.wants || []).filter(function (x) { return x.id === id; })[0]; if (!w) return;
   if (!confirm('刪除待購「' + wantName(w) + '」？')) return;
   if (editWant === id) resetWant();
-  run('deleteWant', [id], '已刪除').then(load).catch(function () {});
+  runR('deleteWant', [id], '已刪除').catch(function () {});
 }
 function openW2O(id) {
   var w = (D.wants || []).filter(function (x) { return x.id === id; })[0]; if (!w) return;
@@ -1090,13 +1095,12 @@ function doW2O() {
   if (!date) { toast('購買日必填', true); return; }
   var same = D.orders.filter(function (x) { return String(x.track).trim().toLowerCase() === track.toLowerCase(); });
   if (same.length && !confirm('運單 ' + track + ' 已經有 ' + same.length + ' 筆訂單。\n\n仍要轉成訂單嗎？')) return;
-  run('wantToOrder', [W2O_ID, { track: track, cny: cny, date: date }]).then(function (r) {
+  runR('wantToOrder', [W2O_ID, { track: track, cny: cny, date: date }]).then(function (r) {
     closeM('m-w2o');
     var iss = rateIssue(cny, r.rate);
     if (r.fallback) toast('已轉成訂單 ' + r.id + '；取不到匯率，暫用預設 ' + r.rate + '，請到訂單確認', true);
     else if (iss) toast('已轉成訂單 ' + r.id + '；匯率 ' + r.rate + ' 偏' + (iss === 'low' ? '低' : '高') + '，請確認', true);
     else toast('已轉成訂單 ' + r.id);
-    return load();
   }).catch(function () {});
 }
 
@@ -1162,7 +1166,7 @@ function anaSvg(months, vals) {          // 手刻折線圖，不用外部套件
 function markPaid(btn) {            // 補登一筆付款：金額預設＝該批未付，可改
   var w = btn.dataset.w, b = btn.dataset.b, a = prompt(w + ' ' + b + '\n已收金額（台幣）：', btn.dataset.a);
   if (a === null) return; a = Number(String(a).replace(/,/g, '')); if (!a) { toast('金額不正確', true); return; }
-  run('addPayment', [{ date: today(), who: w, amount: a, method: '', batch: b, note: '補登' }], '已登記').then(load).catch(function () {});
+  runR('addPayment', [{ date: today(), who: w, amount: a, method: '', batch: b, note: '補登' }], '已登記').catch(function () {});
 }
 
 /* ---------- 付款 ---------- */
@@ -1179,11 +1183,11 @@ function renderPay() {
 }
 function addPay() {
   var p = { date: $('p-date').value, who: $('p-who').value, amount: $('p-amt').value, method: $('p-method').value, batch: $('p-batch').value, note: $('p-note').value };
-  run('addPayment', [p], '已登記').then(function () { $('p-amt').value = ''; $('p-note').value = ''; return load(); }).catch(function () {});
+  runR('addPayment', [p], '已登記').then(function () { $('p-amt').value = ''; $('p-note').value = ''; }).catch(function () {});
 }
 function delPay(row, who, amount) {
   if (!confirm('刪除這筆付款？\n' + who + ' ' + fmt(amount, 0))) return;
-  run('deletePayment', [{ row: row, who: who, amount: amount }], '已刪除').then(load).catch(function () {});
+  runR('deletePayment', [{ row: row, who: who, amount: amount }], '已刪除').catch(function () {});
 }
 
 /* ---------- 多選 / 集運單指派 ---------- */
@@ -1201,7 +1205,7 @@ function bulkApply() {
     var miss = D.orders.filter(function (o) { return SEL[o.id] && noW(o); }).length;
     if (miss && !confirm('其中 ' + miss + ' 筆還沒填重量，運費會暫時全由有填重量的品項分攤。仍要套用？\n（之後可用「補重量」補上）')) return;
   }
-  run('bulkAssign', [ids, batch, st], '已更新').then(function () { SEL = {}; return load(); }).catch(function () {});
+  runR('bulkAssign', [ids, batch, st], '已更新').then(function () { SEL = {}; renderOrders(); }).catch(function () {});
 }
 
 /* ---------- 出貨資訊（品名、運單、項數與總重、收件資料） ---------- */
@@ -1394,7 +1398,7 @@ function saveWeights() {
     if (o && String(WTMP[id]) !== String(o.weight)) list.push({ id: id, weight: WTMP[id] });
   });
   if (!list.length) { closeM('m-weights'); return; }
-  run('setWeights', [list], '已更新 ' + list.length + ' 筆重量').then(function () { closeM('m-weights'); return load(); }).catch(function () {});
+  runR('setWeights', [list], '已更新 ' + list.length + ' 筆重量').then(function () { closeM('m-weights'); }).catch(function () {});
 }
 
 /* ---------- 拆單（同一筆淘寶訂單，多人分攤）---------- */
@@ -1424,7 +1428,7 @@ function spSum() {
   $('sp-sum').innerHTML = '合計 ¥' + fmt(s) + ' / 原 ¥' + fmt(SP.cny) + (ok ? ' <span class="ok">✔</span>' : ' <span class="bad">差 ' + fmt(r2(SP.cny - s)) + '</span>');
 }
 function saveSplit() {
-  run('splitOrder', [SP.id, SP.parts], '已拆單').then(function () { closeM('m-split'); return load(); }).catch(function () {});
+  runR('splitOrder', [SP.id, SP.parts], '已拆單').then(function () { closeM('m-split'); }).catch(function () {});
 }
 
 /* ---------- 設定 ---------- */
@@ -1434,7 +1438,7 @@ function saveSet() {
     people: lines('s-people'), recipients: lines('s-rcps'), addresses: lines('s-addrs'), carriers: lines('s-carriers'), statuses: lines('s-statuses'), methods: lines('s-methods') };
   if (st.people.indexOf(st.payer) < 0) { toast('代墊人必須在人員清單內', true); return; }
   if ([st.fee, st.card, st.reward].some(function (x) { return x === '' || isNaN(x); })) { toast('費率請填數字', true); return; }
-  run('saveSettings', [st], '設定已儲存').then(load).catch(function () {});
+  runR('saveSettings', [st], '設定已儲存').catch(function () {});
 }
 
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeM('m-order'); closeM('m-batch'); } });
