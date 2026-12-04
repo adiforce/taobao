@@ -157,9 +157,12 @@ function renderP() {
   var d = PD; if (!d) return;
   var all = $('showpaid').checked, list = d.batches.filter(function (b) { return all || Math.abs(b.unpaid) > 0.5; });
   var over = 0; d.batches.forEach(function (b) { if (b.unpaid < -0.5) over -= b.unpaid; });
-  var ok = d.unpaid <= 0.5;
-  var h = '<div class="big"><div><div class="k">應付</div><div class="v ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓ 已付清' : fmt(d.unpaid, 0)) + '</div></div></div>';
-  if (d.otherPaid > 0.5) h += '<div class="note" style="margin:-6px 0 8px">已付款中有 ' + fmt(d.otherPaid, 0) + ' 未指定集運單，下方各集運單的「尚欠」未扣除這筆。</div>';
+  // 總額＝各張單尚欠（四捨五入到整數）加總，忽略舊單付款時取整的零頭；再扣未指定集運單的收款
+  var tot = 0; d.batches.forEach(function (b) { if (Math.abs(b.unpaid) > 0.5) tot += Math.round(b.unpaid); });
+  if (d.otherPaid > 0.5) tot -= Math.round(d.otherPaid);
+  var ok = tot <= 0;
+  var h = '<div class="big"><div><div class="k">應付</div><div class="v ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓ 已付清' : fmt(tot, 0)) + '</div></div></div>';
+  if (d.otherPaid > 0.5) h += '<div class="note" style="margin:-6px 0 8px">已付款中有 ' + fmt(d.otherPaid, 0) + ' 未指定集運單，已從上方應付扣除。</div>';
   if (over > 0.5) h += '<div class="note" style="margin:-6px 0 8px">有集運單多付了 ' + fmt(over, 0) + '，已從上方應付扣除（見下方「溢付」）。</div>';
   if (!list.length) h += '<div class="muted" style="padding:10px 0">沒有未付款的集運單 🎉</div>';
   list.forEach(function (b) {
