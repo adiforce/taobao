@@ -60,6 +60,11 @@
     .shtgrid { grid-template-columns:1fr; }
     table.sht th, table.sht td { font-size:12px; padding:6px; }
   }
+  .spin { display:inline-block; width:16px; height:16px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; vertical-align:-3px; margin-right:8px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #mask { position:fixed; inset:0; background:rgba(245,245,244,.65); display:none; align-items:center; justify-content:center; z-index:99; }
+  #mask.on { display:flex; }
+  #mask > div { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 18px; box-shadow:0 4px 20px rgba(28,25,23,.08); color:var(--sub); }
 </style>
 </head>
 <body>
@@ -75,7 +80,7 @@
     <div class="tabs"><button id="t-b" class="on" onclick="mode('b')">依集運單</button><button id="t-p" onclick="mode('p')">依人（查未付款）</button></div>
     <div class="bar">
       <select id="sel" onchange="pick(this.value)"><option value="">載入中…</option></select>
-      <select id="psel" class="hide" onchange="pickP(this.value)"><option value="">— 請選擇人 —</option></select>
+      <select id="psel" class="hide" onchange="pickP(this.value)"><option value="">載入中…</option></select>
       <label id="paidlab" class="hide muted" style="font-size:13px"><input type="checkbox" id="showpaid" onchange="renderP()"> 也顯示已付清的集運單</label>
       <button class="btn pri hide" id="save" onclick="saveImg()" disabled>存成圖片</button>
     </div>
@@ -86,6 +91,7 @@
   <div style="text-align:center;margin-top:20px"><a href="#" class="muted" style="font-size:12px" onclick="logout();return false">登出</a></div>
   </div>
 </main>
+<div id="mask" class="on"><div><span class="spin"></span>讀取中…</div></div>
 
 <script>
 // ↓↓↓ 部署「集運單查詢 API」後，把網頁應用程式網址（/exec 結尾）貼在這裡 ↓↓↓
@@ -101,10 +107,14 @@ function isDy(o) { return Number(o.cny) === 0 && String(o.cny) !== ''; }
 function noW(o) { return !(Number(o.weight) > 0); }
 var KEY = '';
 try { KEY = localStorage.getItem('cq_key') || ''; } catch (e) {}
+var MASKN = 0;
+function mask(on) { MASKN = Math.max(0, MASKN + (on ? 1 : -1)); $('mask').classList.toggle('on', MASKN > 0); }
 function api(q) {
   if (!API_URL) return Promise.reject(new Error('尚未設定 API_URL'));
+  mask(true);   // 讀取期間整頁遮罩，回來（成功或失敗）才拿掉
   return fetch(API_URL + (API_URL.indexOf('?') < 0 ? '?' : '&') + q + '&key=' + encodeURIComponent(KEY)).then(function (r) { return r.json(); })
-    .then(function (j) { if (!j.ok) { var e = new Error(j.error || '查詢失敗'); e.code = j.error; throw e; } return j; });
+    .then(function (j) { if (!j.ok) { var e = new Error(j.error || '查詢失敗'); e.code = j.error; throw e; } return j; })
+    .then(function (j) { mask(false); return j; }, function (e) { mask(false); throw e; });
 }
 
 /* ---------- 通行碼 ---------- */
@@ -141,8 +151,9 @@ function boot(j) {
 api('action=people').then(function (j) {
   $('psel').innerHTML = '<option value="">— 請選擇人 —</option>' + j.people.map(function (w) { return '<option value="' + esc(w) + '">' + esc(w) + '</option>'; }).join('');
   if (H.indexOf('p/') === 0 && j.people.indexOf(H.slice(2)) >= 0) { mode('p'); $('psel').value = H.slice(2); pickP(H.slice(2)); }
-}).catch(function () {});
+}).catch(function () { $('psel').innerHTML = '<option value="">讀取失敗，請重新整理</option>'; });
 }
+$('mask').classList.remove('on');   // 一開啟就先遮著，避免空白畫面；之後由 api() 控制
 if (KEY) { $('gin').value = KEY; enter(); } else gate();
 
 function pickP(w) {
