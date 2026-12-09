@@ -44,6 +44,13 @@
   .big > div { flex:1; min-width:120px; border:1px solid var(--line); border-radius:12px; padding:10px 14px; }
   .big .k { font-size:12px; color:var(--sub); } .big .v { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
   .bh { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin:14px 0 6px; font-size:14px; }
+  #fbar { position:fixed; left:50%; transform:translateX(-50%); bottom:14px; z-index:50; width:calc(100% - 20px); max-width:560px; display:flex; gap:6px; align-items:center; background:rgba(255,255,255,.96); border:1px solid var(--line); border-radius:999px; padding:6px 8px 6px 14px; box-shadow:0 4px 22px rgba(28,25,23,.18); }
+  #fbar input { flex:1; min-width:0; border:0; outline:0; font:inherit; font-size:15px; background:transparent; }
+  #fbar .cnt { font-size:12px; color:var(--sub); white-space:nowrap; min-width:44px; text-align:right; }
+  #fbar button { width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:#fff; font-size:15px; cursor:pointer; padding:0; line-height:1; }
+  #fbar button:active { background:#f0efee; }
+  .flash { animation:fl 1.6s ease-out; } @keyframes fl { 0%,40% { background:#fff1b8; } 100% { background:transparent; } }
+  .bh, tr[data-s] { scroll-margin-top:16px; }
   .sm2 { font-size:12px; margin-top:2px; }
   /* 以下與管理後台的「集運單明細表」相同 */
   .shtwrap { background:#fff; padding:6px 2px; }
@@ -90,6 +97,7 @@
   <div class="card" id="box" style="display:none"></div>
   <div style="text-align:center;margin-top:20px"><a href="#" class="muted" style="font-size:12px" onclick="logout();return false">登出</a></div>
   </div>
+  <div id="fbar" class="hide"><input id="fq" type="search" placeholder="搜尋集運單／品名／單號" autocomplete="off" oninput="doSearch()" onkeydown="if(event.key==='Enter')step(event.shiftKey?-1:1)"><span class="cnt" id="fcnt"></span><button onclick="step(-1)" title="上一筆">▲</button><button onclick="step(1)" title="下一筆">▼</button><button onclick="window.scrollTo({top:0,behavior:'smooth'})" title="回到最頂端">⤒</button></div>
 </main>
 <div id="mask" class="on"><div><span class="spin"></span>讀取中…</div></div>
 
@@ -136,7 +144,7 @@ function logout() { KEY = ''; try { localStorage.removeItem('cq_key'); } catch (
 var CUR = '', LABEL = '', PD = null, MODE = 'b';
 function hashSet(v) { history.replaceState(null, '', v ? '#' + v : location.pathname + location.search); }
 function mode(m) {
-  MODE = m; CUR = ''; PD = null; $('msg').textContent = ''; $('box').style.display = 'none'; $('save').classList.add('hide'); $('meta').innerHTML = ''; hashSet('');
+  MODE = m; CUR = ''; PD = null; $('fbar').classList.add('hide'); $('msg').textContent = ''; $('box').style.display = 'none'; $('save').classList.add('hide'); $('meta').innerHTML = ''; hashSet('');
   $('t-b').className = m === 'b' ? 'on' : ''; $('t-p').className = m === 'p' ? 'on' : ''; $('t-n').className = m === 'n' ? 'on' : '';
   $('sel').classList.toggle('hide', m !== 'b'); $('psel').classList.toggle('hide', m !== 'p'); $('paidlab').classList.toggle('hide', m !== 'p');
   $('sel').value = ''; $('psel').value = '';
@@ -183,7 +191,7 @@ $('mask').classList.remove('on');   // 一開啟就先遮著，避免空白畫�
 if (KEY) { $('gin').value = KEY; enter(); } else gate();
 
 function pickP(w) {
-  CUR = w; PD = null; $('msg').textContent = ''; $('box').style.display = 'none'; $('save').classList.add('hide'); $('meta').innerHTML = '';
+  CUR = w; PD = null; $('fbar').classList.add('hide'); $('msg').textContent = ''; $('box').style.display = 'none'; $('save').classList.add('hide'); $('meta').innerHTML = '';
   if (!w) return;
   hashSet('p/' + encodeURIComponent(w)); $('msg').textContent = '查詢中…';
   api('action=person&who=' + encodeURIComponent(w)).then(function (d) {
@@ -204,19 +212,43 @@ function renderP() {
   if (!list.length) h += '<div class="muted" style="padding:10px 0">沒有未付款的集運單 🎉</div>';
   list.forEach(function (b) {
     var tw = 0, ts = 0, tk = 0;
-    h += '<div class="bh"><b>📦 ' + esc(b.name) + '</b>' + stTag(b.status) + '<span class="muted">應付 ' + fmt(b.due, 0) + '　已付 ' + fmt(b.paid, 0) + '</span>' +
+    h += '<div class="bh" data-s="' + esc(String(b.name).toLowerCase()) + '"><b>📦 ' + esc(b.name) + '</b>' + stTag(b.status) + '<span class="muted">應付 ' + fmt(b.due, 0) + '　已付 ' + fmt(b.paid, 0) + '</span>' +
       (b.unpaid > 0.5 ? '<span class="tag unpaid">尚欠 ' + fmt(b.unpaid, 0) + '</span>' : b.unpaid < -0.5 ? '<span class="tag over">溢付 ' + fmt(-b.unpaid, 0) + '</span>' : '<span class="tag paid">✓ 已付款</span>') + '</div>' +
       '<div class="shtl"><table class="sht"><tr><th>品名</th><th>單號</th><th class="n">重量</th><th class="n">商品</th><th class="n">運費</th><th class="n">小計</th></tr>';
     b.rows.forEach(function (o) {
       var a = Number(o.twd) || 0, sh = Number(o.ship) || 0, k = Number(o.weight) || 0; tw += a; ts += sh; tk += k;
-      h += '<tr><td>' + esc(o.name || '（未填品名）') + (isDy(o) ? ' <span class="tag dy">代運</span>' : '') + '</td><td class="tk">' + esc(o.track || '') + '</td><td class="n">' + (noW(o) ? '-' : fmt(k, 1)) + '</td><td class="n">' + (isDy(o) ? '<span class="muted">-</span>' : fmt(a, 0)) + '</td><td class="n">' + fmt(sh, 0) + '</td><td class="n"><b>' + fmt(a + sh, 0) + '</b></td></tr>';
+      h += '<tr data-s="' + esc((String(o.name || '') + ' ' + String(o.track || '')).toLowerCase()) + '"><td>' + esc(o.name || '（未填品名）') + (isDy(o) ? ' <span class="tag dy">代運</span>' : '') + '</td><td class="tk">' + esc(o.track || '') + '</td><td class="n">' + (noW(o) ? '-' : fmt(k, 1)) + '</td><td class="n">' + (isDy(o) ? '<span class="muted">-</span>' : fmt(a, 0)) + '</td><td class="n">' + fmt(sh, 0) + '</td><td class="n"><b>' + fmt(a + sh, 0) + '</b></td></tr>';
     });
     h += '<tr class="sum"><td colspan="2">合計 ' + b.rows.length + ' 件</td><td class="n">' + fmt(tk, 1) + '</td><td class="n">' + fmt(tw, 0) + '</td><td class="n">' + fmt(ts, 0) + '</td><td class="n">' + fmt(tw + ts, 0) + '</td></tr></table></div>';
   });
   $('box').innerHTML = '<div id="sheet-cap" class="shtwrap"><div class="shthead"><b>👤 ' + esc(d.who) + ' 付款明細</b></div>' + h + '</div>';
   LABEL = '付款明細_' + d.who.replace(/\*/g, '＊');
   $('box').style.display = ''; $('save').classList.remove('hide'); $('save').disabled = false;
+  updBar();
 }
+
+/* ---------- 浮動搜尋（依人＋勾選「也顯示已付清」時） ---------- */
+var HITS = [], HI = -1;
+function updBar() {
+  var on = MODE === 'p' && PD && $('showpaid').checked;
+  $('fbar').classList.toggle('hide', !on);
+  if (!on) { $('fq').value = ''; HITS = []; HI = -1; $('fcnt').textContent = ''; } else if ($('fq').value) doSearch(true);
+}
+function doSearch(keep) {
+  var q = $('fq').value.trim().toLowerCase();
+  HITS = []; HI = -1;
+  if (q) Array.prototype.forEach.call($('box').querySelectorAll('[data-s]'), function (el) { if (el.getAttribute('data-s').indexOf(q) >= 0) HITS.push(el); });
+  if (!q) $('fcnt').textContent = ''; else if (!HITS.length) $('fcnt').textContent = '無符合'; else if (!keep) go(0);
+  if (keep && HITS.length) { HI = 0; $('fcnt').textContent = '1/' + HITS.length; }
+}
+function go(i) {
+  if (!HITS.length) return;
+  HI = (i + HITS.length) % HITS.length;
+  var el = HITS[HI]; $('fcnt').textContent = (HI + 1) + '/' + HITS.length;
+  el.scrollIntoView({ behavior: 'smooth', block: el.tagName === 'TR' ? 'center' : 'start' });
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+function step(d) { if (!HITS.length) { doSearch(); return; } go(HI < 0 ? (d > 0 ? 0 : -1) : HI + d); }
 
 function pick(name) {
   CUR = name; $('msg').textContent = ''; $('box').style.display = 'none'; $('save').classList.add('hide'); $('meta').innerHTML = '';
