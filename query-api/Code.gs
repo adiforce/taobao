@@ -7,6 +7,7 @@
  *   ?action=list            → 集運單清單
  *   ?action=batch&name=XXX  → 單張集運單明細
  *   ?action=people          → 可查詢的人（遮罩後）
+ *   ?action=pending         → 尚未集運的散單（依人分組）
  *   ?action=person&who=A**  → 某人的未付款總額與各集運單明細
  */
 var SS_ID = '';   // 貼上試算表 ID（網址 /d/ 與 /edit 中間那串）
@@ -110,6 +111,20 @@ function person_(masked) {
   return { who: masked, due: r2_(dueAll), paid: r2_(paidAll), unpaid: unpaid, otherPaid: r2_(paidAll - inBatchPaid), batches: batches };
 }
 
+// 尚未歸入任何集運單的散單（依人分組，姓名已遮罩）
+function pending_() {
+  var ppl = people_(), rank = function (w) { var i = ppl.indexOf(w); return i < 0 ? 99 : i; };
+  var os = orders_().filter(function (o) { return !o.batch; });
+  os.sort(function (a, c) { return rank(a.who) - rank(c.who) || (a.who < c.who ? -1 : a.who > c.who ? 1 : 0) || (a.date < c.date ? 1 : a.date > c.date ? -1 : c.row - a.row); });
+  var persons = [], seen = {}, total = 0;
+  os.forEach(function (o) {
+    if (!seen[o.who]) { seen[o.who] = { who: mask_(o.who), n: 0, a: 0, rows: [] }; persons.push(seen[o.who]); }
+    var p = seen[o.who], a = num_(o.twd); p.n++; p.a += a; total += a;
+    p.rows.push({ date: o.date, name: o.name, track: o.track, status: o.status, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny), twd: o.twd });
+  });
+  return { persons: persons, count: os.length, total: r2_(total) };
+}
+
 function batch_(name) {
   name = String(name || '');
   var b = batches_().filter(function (x) { return x.name === name; })[0];
@@ -162,6 +177,7 @@ function doGet(e) {
     auth_(p.key);
     if (p.action === 'batch') out = batch_(p.name);
     else if (p.action === 'people') out = people2_();
+    else if (p.action === 'pending') out = pending_();
     else if (p.action === 'person') out = person_(p.who);
     else out = list_();
     out.ok = true;
