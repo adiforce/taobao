@@ -150,7 +150,9 @@ function loadN() {
 }
 function mdd(d) { var p = String(d || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : String(d || ''); }
 function renderN(d) {
-  var h = '<div class="shthead"><b>📋 尚未集運（散單）</b><span class="muted">共 ' + d.count + ' 件　商品 ' + fmt(d.total, 0) + '</span></div><div class="note" style="margin:-4px 0 6px">還沒歸入集運單，運費尚未計算。</div>';
+  var tw = 0, miss = 0;
+  d.persons.forEach(function (p) { p.rows.forEach(function (o) { if (noW(o)) miss++; else tw += Number(o.weight); }); });
+  var h = '<div class="shthead"><b>📋 尚未集運（散單）</b><span class="muted">共 ' + d.count + ' 件　總重 ' + fmt(tw, 1) + ' kg' + (miss ? '（另 ' + miss + ' 件未填重量）' : '') + '　商品 ' + fmt(d.total, 0) + '</span></div><div class="note" style="margin:-4px 0 6px">還沒歸入集運單，運費尚未計算。</div>';
   if (!d.persons.length) h += '<div class="muted" style="padding:10px 0">目前沒有尚未集運的散單 🎉</div>';
   d.persons.forEach(function (p) {
     var tk = 0;
