@@ -439,8 +439,8 @@
     <label>日期<input type="date" id="b-date" onchange="dateChanged('b')"></label>
     <label>集運單名稱（空白＝日期_公斤KG，例：20261113_34KG）<input id="b-name"></label>
     <label>計費公斤<input type="number" id="b-kg" step="0.01" oninput="autoShip()" onchange="kgBlank()"></label>
-    <label>單價 ¥/kg<input type="number" id="b-unit" step="0.01" oninput="autoShip()"></label>
-    <label>運費 ¥<input type="number" id="b-cny" step="0.01" oninput="this.dataset.manual=1;calcBatch()"></label>
+    <label><span>單價 ¥/kg <b style="color:var(--bad)">＊必填</b></span><input type="number" id="b-unit" step="0.01" oninput="autoShip()"></label>
+    <label><span>運費 ¥ <b style="color:var(--bad)">＊必填</b></span><input type="number" id="b-cny" step="0.01" oninput="this.dataset.manual=1;calcBatch()"></label>
     <label><span><a href="https://rate.bot.com.tw/xrt/quote/ltm/CNY" target="_blank" rel="noopener" title="開啟臺灣銀行人民幣牌告匯率">匯率 ↗</a> <span id="b-rate-note"></span></span>
       <span style="display:flex;gap:6px"><input type="number" id="b-rate" step="0.001" oninput="rateManual('b');calcBatch()"><button type="button" class="btn sm" onclick="fetchRate('b')">取匯率</button></span></label>
     <label>收件人<select id="b-rcp"></select></label>
@@ -969,6 +969,9 @@ function saveBatch() {
   var b = { oldName: editBatch, name: $('b-name').value, date: $('b-date').value, kg: $('b-kg').value, unit: $('b-unit').value,
     cny: $('b-cny').value, rate: $('b-rate').value, link: link, addr: $('b-addr').value, rcp: $('b-rcp').value, note: $('b-note').value };
   var newBatch = '';
+  var bad = function (v) { return String(v).trim() === '' || isNaN(Number(v)); };
+  if (bad(b.unit)) { toast('單價 ¥/kg 必填', true); $('b-unit').focus(); return; }
+  if (bad(b.cny)) { toast('運費 ¥ 必填', true); $('b-cny').focus(); return; }
   if (!rateCheck(b.cny, b.rate, '運費')) { $('b-rate').focus(); return; }
   var follow = !!(BATCH_SEL && !editBatch);     // 要接著歸入訂單時，由 bulkAssign 那次帶回資料
   (follow ? run : runR)(editBatch ? 'updateBatch' : 'addBatch', [b], editBatch ? '已儲存' : '').then(function (name) {
