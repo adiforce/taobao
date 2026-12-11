@@ -415,7 +415,7 @@
     <label class="full">品名（可先空白，之後再補）<input id="o-name"></label>
     <label class="full">商品連結（可貼淘寶分享文字，會自動抓網址）<input id="o-link" inputmode="url" placeholder="https://"></label>
     <label class="full"><span>運單編號 <b style="color:var(--bad)">＊必填</b></span><input id="o-track" inputmode="numeric"></label>
-    <label>商品金額 ¥（含運；只幫忙集運的可留空）<input type="number" id="o-cny" step="0.01" inputmode="decimal" oninput="calcOrder()"></label>
+    <label>商品金額 ¥（含運；只幫忙集運的留空或填 0）<input type="number" id="o-cny" step="0.01" inputmode="decimal" oninput="calcOrder()"></label>
     <label><span><a href="https://rate.bot.com.tw/xrt/quote/ltm/CNY" target="_blank" rel="noopener" title="開啟臺灣銀行人民幣牌告匯率">匯率 ↗</a> <span id="o-rate-note"></span></span>
       <span style="display:flex;gap:6px"><input type="number" id="o-rate" step="0.001" inputmode="decimal" oninput="rateManual('o');calcOrder()"><button type="button" class="btn sm" onclick="fetchRate('o')">取匯率</button></span></label>
     <label>重量 kg（集運後才知道，可先空白）<input type="number" id="o-weight" step="0.01" inputmode="decimal"></label>
@@ -790,6 +790,7 @@ function saveOrder() {
   if ($('o-who').value === '__new') { toast('請先按「加入」新增人員，或改選現有人員', true); return; }
   var o = { id: editId, date: $('o-date').value, name: $('o-name').value, link: cleanUrl($('o-link').value), track: $('o-track').value, weight: $('o-weight').value, who: $('o-who').value,
     cny: $('o-cny').value, rate: $('o-rate').value, batch: $('o-batch').value, status: $('o-status').value, note: $('o-note').value };
+  if (String(o.cny).trim() === '') o.cny = 0;   // 留空＝只幫忙集運（代運），存成 0 才會顯示「代運」標籤
   var again = !editId && $('o-again').checked;
   var tk = String(o.track).trim();
   if (!tk) { toast('運單編號必填', true); $('o-track').focus(); return; }
