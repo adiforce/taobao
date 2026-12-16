@@ -524,6 +524,38 @@ function setName_(id, name) {                   // 列表上直接改品名：�
   });
 }
 
+function setCny_(id, cny) {                     // 列表上直接改商品金額 ¥：只更新 G 欄（留空＝0，代運）
+  return withLock_(function () {
+    var s = sh_('orders'), row = findRow_(s, 1, id);
+    if (row < 0) throw new Error('找不到訂單 ' + id + '，請重新整理');
+    var v = String(cny == null ? '' : cny).trim() === '' ? 0 : numIn_(cny);
+    if (v === '') throw new Error('商品金額要是數字');
+    s.getRange(row, 7).setValue(v);
+    return true;
+  });
+}
+
+function setWho_(id, who) {                     // 列表上直接改 WHO：只更新 F 欄
+  return withLock_(function () {
+    if (!who) throw new Error('WHO 必填');
+    var s = sh_('orders'), row = findRow_(s, 1, id);
+    if (row < 0) throw new Error('找不到訂單 ' + id + '，請重新整理');
+    s.getRange(row, 6).setValue(String(who));
+    return true;
+  });
+}
+
+function setStatus_(id, st) {                   // 列表上直接改狀態：只更新 J 欄，鎖定規則同編輯視窗
+  return withLock_(function () {
+    var s = sh_('orders'), row = findRow_(s, 1, id);
+    if (row < 0) throw new Error('找不到訂單 ' + id + '，請重新整理');
+    var cur = s.getRange(row, 3, 1, 8).getValues()[0], curBatch = String(cur[6]), curSt = String(cur[7]);   // C..J → I 批次、J 狀態
+    if (lockBlocks_(curSt, curBatch, String(st || ''), curBatch)) throw new Error(lockedMsg_(String(cur[0]), curSt));
+    s.getRange(row, 10).setValue(String(st || ''));
+    return true;
+  });
+}
+
 function setRate_(id, rate) {                   // 列表上直接改匯率：只更新 H 欄
   return withLock_(function () {
     var s = sh_('orders'), row = findRow_(s, 1, id);
@@ -552,7 +584,7 @@ var API_ = {
   getAll: getAll_, addOrder: addOrder_, updateOrder: updateOrder_, deleteOrder: deleteOrder_,
   addBatch: addBatch_, updateBatch: updateBatch_, deleteBatch: deleteBatch_, doneBatch: doneBatch_,
   addPayment: addPayment_, deletePayment: deletePayment_, saveSettings: saveSettings_,
-  addPerson: addPerson_, bulkAssign: bulkAssign_, splitOrder: splitOrder_, setWeights: setWeights_, setName: setName_, setRate: setRate_, getRate: getRate_,
+  addPerson: addPerson_, bulkAssign: bulkAssign_, splitOrder: splitOrder_, setWeights: setWeights_, setName: setName_, setRate: setRate_, setCny: setCny_, setWho: setWho_, setStatus: setStatus_, getRate: getRate_,
   addWant: addWant_, updateWant: updateWant_, deleteWant: deleteWant_, wantToOrder: wantToOrder_
 };
 

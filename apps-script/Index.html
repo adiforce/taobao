@@ -85,6 +85,9 @@
   .chip:hover { border-color:#a8a29e; }
   .chip input { width:15px; height:15px; }
   .chip:has(input:checked) { background:var(--accent-s); border-color:#fdba74; color:var(--accent-d); }
+  .chip.hist { border:1.5px solid var(--accent); color:var(--accent-d); background:var(--accent-s); font-weight:600; }
+  .chip.hist:has(input:checked) { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .chip.hist input { accent-color:#fff; }
 
   /* 表格 */
   .tablewrap { overflow:auto; max-height:76vh; background:#fff; border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--sh); }
@@ -173,6 +176,9 @@
 
   #toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#1c1917; color:#fff; padding:10px 18px; border-radius:999px; display:none; z-index:130; max-width:90vw; font-size:14px; box-shadow:0 8px 24px rgba(0,0,0,.2); }
   #toast.err { background:var(--bad); }
+  #bgtip { position:fixed; right:16px; bottom:16px; background:#fff; color:var(--sub); border:1px solid var(--line); padding:6px 12px; border-radius:10px; font-size:13px; z-index:131; box-shadow:0 4px 16px rgba(0,0,0,.08); display:none; max-width:70vw; }
+  #bgtip.ok { color:var(--ok); }
+  #bgtip.err { color:#fff; background:var(--bad); border-color:var(--bad); }
   #mask { position:fixed; inset:0; background:rgba(255,255,255,.55); display:none; align-items:center; justify-content:center; z-index:120; cursor:wait; }
   #mask.on { display:flex; }
   #mask .mbox { background:#1c1917; color:#fff; padding:12px 22px; border-radius:14px; display:flex; align-items:center; gap:10px; box-shadow:0 8px 24px rgba(0,0,0,.25); }
@@ -303,7 +309,7 @@
         <label class="chip"><input type="checkbox" id="f-nw" onchange="renderOrders()"> 未填重量</label>
         <label class="chip"><input type="checkbox" id="f-inc" onchange="renderOrders()"> 資料不完整</label>
         <label class="chip"><input type="checkbox" id="f-dup" onchange="renderOrders()"> 重複運單</label>
-        <label class="chip"><input type="checkbox" id="f-done" onchange="doneToggle()"> 載入已完成</label>
+        <label class="chip hist" title="包含已完成的訂單（資料較多，載入較慢）"><input type="checkbox" id="f-done" onchange="doneToggle()"> 🕘 查看歷史訂單</label>
       </div>
     </div>
     <div class="tablewrap"><table id="o-table"></table></div>
@@ -314,7 +320,7 @@
   <section id="t-batches" class="hide">
     <div class="phead">
       <div><h2>集運單</h2><div class="desc">重量差超過 ±2kg 會標橘色，通常是漏填或填錯品項重量</div></div>
-      <div class="pact"><label class="chip"><input type="checkbox" id="b-hidedone" checked onchange="renderBatches()"> 隱藏已完成</label><button class="btn pri" onclick="openBatch()">＋ 新增集運單</button></div>
+      <div class="pact"><label class="chip hist" title="顯示已完成的集運單"><input type="checkbox" id="b-showdone" onchange="if(this.checked)needDone().then(renderBatches);else renderBatches()"> 🕘 查看歷史訂單</label><button class="btn pri" onclick="openBatch()">＋ 新增集運單</button></div>
     </div>
     <div class="tablewrap"><table id="b-table"></table></div>
   </section>
@@ -523,6 +529,7 @@
 </div></div>
 
 <div id="toast"></div>
+<div id="bgtip"></div>
 
 <script>
 var TOKEN = '', D = null, curTab = 'orders', editId = null, editBatch = null;
@@ -677,11 +684,11 @@ function renderOrders() {
     h += '<tr data-k="o"><td class="ck">' + (miss.length ? '<input type="checkbox" disabled title="缺：' + esc(miss.join('、')) + '，補齊後才能勾選">' : '<input type="checkbox"' + (SEL[o.id] ? ' checked' : '') + ' onchange="toggleSel(' + idq + ', this.checked)">') + '</td>' +
       '<td>' + esc(String(o.date).slice(2)) + '</td><td class="wrap ttl ied" onclick="inlineEdit(this,\'name\',' + idq + ')">' + (String(o.name).trim() ? esc(o.name) : '<span class="warn">未填品名</span>') + dyTag(o) + '<span class="pen">✎</span>' + (o.link ? '<a class="plink" href="' + esc(o.link) + '" target="_blank" rel="noopener" title="開啟商品頁" onclick="event.stopPropagation()">↗</a>' : '') + (o.note ? '<span class="nicon dnote" title="' + esc(o.note) + '" data-n="' + esc(o.note) + '" onclick="event.stopPropagation();toast(this.dataset.n)">註</span>' : '') + (miss.length ? '<div class="bad" style="font-size:12px">缺：' + esc(miss.join('、')) + '</div>' : '') + '</td>' +
       '<td class="wrap' + (String(o.track).trim() && !o.dup ? ' mn' : '') + (o.dup ? ' dup' : '') + '" style="word-break:break-all">' + (String(o.track).trim() ? esc(o.track) : '<span class="warn">未填</span>') + (o.dup ? ' ⚠重複' : '') + '</td>' +
-      '<td class="n ied" onclick="inlineEdit(this,\'weight\',' + idq + ')">' + (noW(o) ? (o.batch ? '<span class="warn">未填</span>' : '<span class="muted">-</span>') : fmt(o.weight)) + '<span class="pen">✎</span></td><td>' + whoTag(o.who) + '</td>' +
-      '<td class="n mn">' + fmt(o.cny) + '<div class="muted ied" onclick="inlineEdit(this,\'rate\',' + idq + ')">× ' + (Number(o.rate) > 0 ? fmt(o.rate, 3) : '—') + rateWarn(o.cny, o.rate) + '<span class="pen">✎</span></div></td>' +
+      '<td class="n ied" onclick="inlineEdit(this,\'weight\',' + idq + ')">' + (noW(o) ? (o.batch ? '<span class="warn">未填</span>' : '<span class="muted">-</span>') : fmt(o.weight)) + '<span class="pen">✎</span></td><td class="ied" onclick="inlineEdit(this,\'who\',' + idq + ')">' + whoTag(o.who) + '<span class="pen">✎</span></td>' +
+      '<td class="n mn"><div class="ied" onclick="inlineEdit(this,\'cny\',' + idq + ')">' + (o.cny === '' ? '<span class="muted">-</span>' : fmt(o.cny)) + '<span class="pen">✎</span></div><div class="muted ied" onclick="inlineEdit(this,\'rate\',' + idq + ')">× ' + (Number(o.rate) > 0 ? fmt(o.rate, 3) : '—') + rateWarn(o.cny, o.rate) + '<span class="pen">✎</span></div></td>' +
       '<td class="n"><b>' + fmt(o.total) + '</b>' + (o.batch ? '<div class="muted sm2"' + (o.share === '' ? '' : ' title="運費權重 ' + fmt(o.share, 5) + '"') + '>' + fmt(o.twd) + ' ＋ 運 ' + fmt(o.ship) + '</div>' : '<div class="muted sm2">未含運費</div>') + '</td>' +
       '<td class="wrap">' + (lk ? '<a href="' + esc(lk) + '" target="_blank" rel="noopener">' + esc(o.batch) + '</a>' : esc(o.batch)) + '</td>' +
-      '<td><span class="tag s-' + esc(o.status) + '">' + esc(o.status) + '</span>' + (isLocked(o) ? ' <span title="已鎖定：要改請先刪除整張集運單">🔒</span>' : '') + '</td><td class="wrap muted mn onlym">' + clip(o.note) + '</td>' +
+      '<td' + (o.status === '已完成' ? '' : ' class="ied" onclick="inlineEdit(this,\'status\',' + idq + ')"') + '><span class="tag s-' + esc(o.status) + '">' + esc(o.status) + '</span>' + (isLocked(o) ? ' <span title="已鎖定：只能改成「已完成」，其他要改請先刪除整張集運單">🔒</span>' : '') + (o.status === '已完成' ? '' : '<span class="pen">✎</span>') + '</td><td class="wrap muted mn onlym">' + clip(o.note) + '</td>' +
       '<td><button class="btn sm mtg" onclick="var r=this.closest(\'tr\');if(r.hasAttribute(\'data-open\')){r.removeAttribute(\'data-open\');this.textContent=\'更多 ▾\'}else{r.setAttribute(\'data-open\',1);this.textContent=\'收合 ▴\'}">更多 ▾</button><div class="oacts"><button class="btn sm" onclick="openOrder(' + idq + ')">編輯</button><button class="btn sm" onclick="openSplit(' + idq + ')">拆單</button><button class="btn sm danger" onclick="delOrder(' + idq + ')">刪</button></div></td></tr>';
   });
   $('o-table').innerHTML = h; applySort('o-table');
@@ -732,21 +739,80 @@ function whoTag(w) {
   var c = WHO_COLOR[w]; w = String(w == null ? '' : w);
   return c ? '<span class="wtag" style="background:' + c + '">' + esc(w) + '</span>' : esc(w);
 }
-function inlineEdit(td, field, id) {      // 在列表上直接改品名 / 重量，不用開編輯視窗
-  if (td.querySelector('input.ie')) return;
+/* ----- 背景儲存（列表上直接改）：畫面先更新，依序送出，不擋畫面 ----- */
+var BGQ = [], BGBUSY = false, LATEST = null, BGT = null;
+function bgTip(msg, cls, ms) {
+  var t = $('bgtip'); t.textContent = msg; t.className = cls || ''; t.style.display = 'block';
+  clearTimeout(BGT); if (ms) BGT = setTimeout(function () { t.style.display = 'none'; }, ms);
+}
+function bg(fn, args) { BGQ.push({ fn: fn, args: args }); bgNext(); }
+function bgNext() {
+  if (BGBUSY || !BGQ.length) return;
+  BGBUSY = true; var t = BGQ.shift();
+  bgTip('儲存中…' + (BGQ.length ? '（還有 ' + BGQ.length + ' 筆）' : ''));
+  google.script.run.withSuccessHandler(function (r) {
+      BGBUSY = false;
+      LATEST = t.fn === 'getAll' ? r : (r && r.all) || null;   // 依序送出，最後一筆回來的就是最新資料
+      if (t.fn !== 'getAll') bgTip('✓ 已儲存', 'ok', 1800);
+      if (BGQ.length) bgNext(); else laterApply();
+    })
+    .withFailureHandler(function (e) {
+      BGBUSY = false; LATEST = null;
+      var m = (e && e.message ? e.message : String(e)).replace(/^Error:\s*/, '');
+      bgTip('✕ 儲存失敗：' + m, 'err', 6000);
+      bg('getAll', [WITHDONE]);    // 重新抓一次，畫面還原成試算表的實際內容
+    })
+    .api(TOKEN, t.fn, t.args, t.fn === 'getAll' ? null : { done: WITHDONE });
+}
+var DIRTY = false;
+function applyLatest() {   // 沒有正在編輯的格子才重畫；全部送完時用試算表最新資料（台幣、運費等公式結果）
+  if (document.querySelector('.ie')) return;
+  if (LATEST && !BGBUSY && !BGQ.length) { D = LATEST; LATEST = null; DIRTY = false; renderAll(); return; }
+  if (DIRTY) { DIRTY = false; renderOrders(); }
+}
+function laterApply() { setTimeout(applyLatest, 400); }   // 等一下再重畫，讓「點下一格」的動作先完成
+window.addEventListener('beforeunload', function (e) { if (BGBUSY || BGQ.length) { e.preventDefault(); e.returnValue = ''; } });
+
+function inlineEdit(td, field, id) {      // 在列表上直接改：品名／重量／匯率／商品金額（輸入框）、WHO／狀態（下拉）
+  if (td.querySelector('.ie')) return;
   var o = D.orders.filter(function (x) { return x.id === id; })[0]; if (!o) return;
-  var old = field === 'name' ? String(o.name) : field === 'rate' ? (Number(o.rate) > 0 ? String(o.rate) : '') : (Number(o.weight) > 0 ? String(o.weight) : ''), html = td.innerHTML, done = false;
-  td.innerHTML = '<input class="ie" ' + (field !== 'name' ? 'type="number" step="' + (field === 'rate' ? '0.001' : '0.01') + '" inputmode="decimal" ' : '') + 'value="' + esc(old) + '">';
-  var inp = td.firstChild; inp.focus(); inp.select();
+  var html = td.innerHTML, done = false, inp, old;
+  var API = { name: 'setName', rate: 'setRate', cny: 'setCny', who: 'setWho', status: 'setStatus' };
+  if (field === 'who' || field === 'status') {
+    old = String(field === 'who' ? o.who : o.status);
+    var list = field === 'who' ? D.settings.people.slice() : D.settings.statuses.slice();
+    if (field === 'status' && isLocked(o)) list = [o.status].concat(o.status === '集運回台' ? ['已完成'] : []);   // 鎖定的只能 集運回台 → 已完成
+    if (list.indexOf(old) < 0) list.unshift(old);
+    td.innerHTML = '<select class="ie">' + opts(list, null, old) + '</select>';
+    inp = td.firstChild; inp.focus();
+    inp.onchange = function () { inp.blur(); };
+  } else {
+    old = field === 'name' ? String(o.name) : field === 'rate' ? (Number(o.rate) > 0 ? String(o.rate) : '') : field === 'cny' ? String(o.cny) : (Number(o.weight) > 0 ? String(o.weight) : '');
+    td.innerHTML = '<input class="ie" ' + (field !== 'name' ? 'type="number" step="' + (field === 'rate' ? '0.001' : '0.01') + '" inputmode="decimal" ' : '') + 'value="' + esc(old) + '">';
+    inp = td.firstChild; inp.focus(); inp.select();
+  }
+  td.onclick = null;   // 編輯中點下拉／輸入框不要再觸發
+  function restore() { td.innerHTML = html; td.onclick = function () { inlineEdit(td, field, id); }; laterApply(); }
   function commit() {
     if (done) return; done = true;
     var v = inp.value.trim();
-    if (v === old.trim()) { td.innerHTML = html; return; }
-    (field === 'name' ? runR('setName', [id, v], '已更新') : field === 'rate' ? runR('setRate', [id, v], '已更新') : runR('setWeights', [[{ id: id, weight: v }]], '已更新'))
-      .catch(function () { td.innerHTML = html; });
+    if (v === old.trim()) { restore(); return; }
+    if (field === 'cny' && Number(v) > 0 && rateIssue(v, o.rate) === 'none') toast('這筆還沒有匯率，記得補', true);
+    // 先改本機資料並重畫，再背景送出
+    if (field === 'name' || field === 'who' || field === 'status') o[field] = v;
+    else if (field === 'cny') o.cny = v === '' ? 0 : Number(v);
+    else o[field] = v === '' ? '' : Number(v);
+    // 這格先換成新值（整張表晚一點再重畫，才不會吃掉你接著點的下一格）
+    var show = field === 'name' ? (v ? esc(v) : '<span class="warn">未填品名</span>') : field === 'who' ? whoTag(v)
+      : field === 'status' ? '<span class="tag s-' + esc(v) + '">' + esc(v) + '</span>' : field === 'rate' ? '× ' + (v ? fmt(v, 3) : '—')
+      : v === '' ? '<span class="muted">-</span>' : fmt(field === 'cny' ? (v === '' ? 0 : v) : v);
+    td.innerHTML = show + '<span class="pen">✎</span>'; td.onclick = function () { inlineEdit(td, field, id); };
+    DIRTY = true;
+    if (field === 'weight') bg('setWeights', [[{ id: id, weight: v }]]); else bg(API[field], [id, v]);
+    laterApply();
   }
   inp.onblur = commit;
-  inp.onkeydown = function (e) { if (e.key === 'Enter') inp.blur(); else if (e.key === 'Escape') { done = true; td.innerHTML = html; } };
+  inp.onkeydown = function (e) { if (e.key === 'Enter') inp.blur(); else if (e.key === 'Escape') { done = true; restore(); } };
 }
 function whoChange() { $('o-newwho').classList.toggle('hide', $('o-who').value !== '__new'); if ($('o-who').value === '__new') $('o-newwho-in').focus(); }
 function addPersonInline() {
@@ -816,7 +882,7 @@ function delOrder(id) {
 /* ---------- 集運單 ---------- */
 function renderBatches() {
   var h = '<tr><th>集運單</th><th class="n">計費（kg × ¥/kg ＝ 運費¥）</th><th class="n">品項／重量</th><th class="n">物品台幣</th><th class="n">總額</th><th>貨態</th><th>收件／備註</th><th></th></tr>';
-  var hideDone = $('b-hidedone') ? $('b-hidedone').checked : true, hidden = 0;
+  var hideDone = $('b-showdone') ? !$('b-showdone').checked : true, hidden = 0;
   D.batches.slice().reverse().forEach(function (b) {
     if (hideDone && batchDone(b)) { hidden++; return; }
     var bad = typeof b.wdiff === 'number' && Math.abs(b.wdiff) > 2;
@@ -831,7 +897,7 @@ function renderBatches() {
       '<td><div class="acts"><button class="btn sm" data-b="' + esc(b.name) + '" onclick="batchShip(this.dataset.b)">出貨資訊</button>' + (batchDone(b) ? '' : '<button class="btn sm" data-b="' + esc(b.name) + '" onclick="doneBatch(this.dataset.b)">✓ 完成</button>') + '<button class="btn sm" onclick="openBatch(\'' + esc(b.name) + '\')">編輯</button><button class="btn sm danger" onclick="delBatch(\'' + esc(b.name) + '\')">刪</button></div></td></tr>';
     if (OPEN[b.name]) h += '<tr><td colspan="8" class="bdet">' + batchDetail(b) + '</td></tr>';
   });
-  if (hidden) h += '<tr><td colspan="8" class="muted" style="text-align:center">已隱藏 ' + hidden + ' 張已完成的集運單（取消上方勾選即可顯示）</td></tr>';
+  if (hidden) h += '<tr><td colspan="8" class="muted" style="text-align:center">已隱藏 ' + hidden + ' 張已完成的集運單（勾選上方「查看歷史訂單」即可顯示）</td></tr>';
   $('b-table').innerHTML = h; applySort('b-table');
 }
 function batchDone(b) {
@@ -844,7 +910,7 @@ function toggleBatch(name) { if (OPEN[name]) delete OPEN[name]; else OPEN[name] 
 function batchDetail(b) {
   var rows = D.orders.filter(function (o) { return o.batch === b.name; }).sort(function (x, y) { return x.row - y.row; });
   var hid = !WITHDONE && rows.length < b.count;      // 有已完成的訂單沒載入 → 數字會不完整，提醒並提供載入
-  var warn = hid ? '<div class="preview" style="margin:6px 0">⚠ 有 ' + (b.count - rows.length) + ' 筆「已完成」訂單尚未載入，下面的明細與合計不完整。<button class="btn sm" onclick="needDone()">載入已完成資料</button></div>' : '';
+  var warn = hid ? '<div class="preview" style="margin:6px 0">⚠ 有 ' + (b.count - rows.length) + ' 筆「已完成」訂單尚未載入，下面的明細與合計不完整。<button class="btn sm" onclick="needDone()">🕘 查看歷史訂單</button></div>' : '';
   if (!rows.length) return hid ? warn : '<span class="muted">這個集運單還沒有品項（到訂單頁勾選訂單後歸入此集運單）</span>';
   var groups = {}, seen = [];
   rows.forEach(function (o) { if (!groups[o.who]) { groups[o.who] = []; seen.push(o.who); } groups[o.who].push(o); });
