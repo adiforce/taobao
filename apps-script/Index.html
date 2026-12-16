@@ -85,6 +85,7 @@
   .chip:hover { border-color:#a8a29e; }
   .chip input { width:15px; height:15px; }
   .chip:has(input:checked) { background:var(--accent-s); border-color:#fdba74; color:var(--accent-d); }
+  th.mcol, td.mcard { display:none; }
   .chip.hist { border:1.5px solid var(--accent); color:var(--accent-d); background:var(--accent-s); font-weight:600; }
   .chip.hist:has(input:checked) { background:var(--accent); border-color:var(--accent); color:#fff; }
   .chip.hist input { accent-color:#fff; }
@@ -263,9 +264,24 @@
     .clip { max-width:none; display:block; text-align:right; }
     td.ied { justify-content:flex-end; }
     td.ied::before { margin-right:auto; }
-    tr[data-k=o] { position:relative; display:flex; flex-direction:column; }
-    tr[data-k=o] td.ttl { order:-1; display:block; text-align:left; font-size:18px; font-weight:700; line-height:1.4; padding:4px 44px 10px 0; }
-    tr[data-k=o] td.ttl::before, tr[data-k=o] td.ck::before { display:none; }
+    tr[data-k=o] { position:relative; display:flex; flex-direction:column; padding:12px 14px 6px; }
+    tr[data-k=o] > td { display:none; }
+    tr[data-k=o] > td.ck, tr[data-k=o] > td.oa { display:flex; }
+    tr[data-k=o][data-open] > td.mx { display:flex; }
+    tr[data-k=o] td.ck::before { display:none; }
+    tr[data-k=o] > td.mcard { display:block; order:-1; text-align:left; padding:0 0 8px; font-size:15px; }
+    tr[data-k=o] > td.mcard::before { display:none; }
+    tr[data-k=o] > td.oa { border-bottom:0; padding:6px 0 4px; }
+    .mcard .pen { color:#a8a29e; margin-left:3px; }
+    .mcard .ied { display:inline-flex; align-items:center; padding:2px 3px; }
+    .mc1 { font-size:18px; font-weight:700; line-height:1.35; padding-right:40px; margin-bottom:6px; }
+    .mc1 .plink, .mc1 .nicon { margin-left:6px; font-size:14px; }
+    .mc2 { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; font-size:14px; }
+    .mc2 .mmiss { font-size:13px; font-weight:600; margin-left:auto; }
+    .mc3, .mc4 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+    .mc3 .mtw { font-size:20px; font-variant-numeric:tabular-nums; }
+    .mc4 { font-size:13px; color:var(--sub); margin-top:2px; }
+    .mc5 { font-size:13px; margin-top:4px; }
     tr[data-k=o] td.ck { position:absolute; top:12px; right:12px; padding:0; border:0; z-index:2; }
     tr[data-k=o] td.ck input { width:24px; height:24px; }
   }
@@ -677,19 +693,19 @@ function renderOrders() {
   visibleIds = rows.filter(function (o) { return !missing(o).length; }).map(function (o) { return o.id; });
   var sum = 0, cny = 0; rows.forEach(function (o) { sum += Number(o.total) || Number(o.twd) || 0; cny += Number(o.cny) || 0; });
   $('o-sum').textContent = rows.length + ' 筆　商品 ¥' + fmt(cny) + '　台幣合計 ' + fmt(sum) + '（已集運者含運費）';
-  var h = '<tr><th><input type="checkbox" onchange="selAll(this.checked)" title="全選目前列表"></th><th>日期</th><th>品名</th><th>運單</th><th class="n">kg</th><th>WHO</th><th class="n">¥ / 匯率</th><th class="n">台幣（商品＋運費）</th><th>集運單</th><th>狀態</th><th class="onlym">備註</th><th></th></tr>';
+  var h = '<tr><th><input type="checkbox" onchange="selAll(this.checked)" title="全選目前列表"></th><th>日期</th><th>品名</th><th>運單</th><th class="n">kg</th><th>WHO</th><th class="n">¥ / 匯率</th><th class="n">台幣（商品＋運費）</th><th>集運單</th><th>狀態</th><th class="onlym">備註</th><th></th><th class="mcol"></th></tr>';
   rows.forEach(function (o) {
     var lk = linkOf(o.batch), idq = '\'' + esc(o.id) + '\'';
     var miss = missing(o);
     h += '<tr data-k="o"><td class="ck">' + (miss.length ? '<input type="checkbox" disabled title="缺：' + esc(miss.join('、')) + '，補齊後才能勾選">' : '<input type="checkbox"' + (SEL[o.id] ? ' checked' : '') + ' onchange="toggleSel(' + idq + ', this.checked)">') + '</td>' +
       '<td>' + esc(String(o.date).slice(2)) + '</td><td class="wrap ttl ied" onclick="inlineEdit(this,\'name\',' + idq + ')">' + (String(o.name).trim() ? esc(o.name) : '<span class="warn">未填品名</span>') + dyTag(o) + '<span class="pen">✎</span>' + (o.link ? '<a class="plink" href="' + esc(o.link) + '" target="_blank" rel="noopener" title="開啟商品頁" onclick="event.stopPropagation()">↗</a>' : '') + (o.note ? '<span class="nicon dnote" title="' + esc(o.note) + '" data-n="' + esc(o.note) + '" onclick="event.stopPropagation();toast(this.dataset.n)">註</span>' : '') + (miss.length ? '<div class="bad" style="font-size:12px">缺：' + esc(miss.join('、')) + '</div>' : '') + '</td>' +
-      '<td class="wrap' + (String(o.track).trim() && !o.dup ? ' mn' : '') + (o.dup ? ' dup' : '') + '" style="word-break:break-all">' + (String(o.track).trim() ? esc(o.track) : '<span class="warn">未填</span>') + (o.dup ? ' ⚠重複' : '') + '</td>' +
+      '<td class="wrap mx' + (String(o.track).trim() && !o.dup ? ' mn' : '') + (o.dup ? ' dup' : '') + '" style="word-break:break-all">' + (String(o.track).trim() ? esc(o.track) : '<span class="warn">未填</span>') + (o.dup ? ' ⚠重複' : '') + '</td>' +
       '<td class="n ied" onclick="inlineEdit(this,\'weight\',' + idq + ')">' + (noW(o) ? (o.batch ? '<span class="warn">未填</span>' : '<span class="muted">-</span>') : fmt(o.weight)) + '<span class="pen">✎</span></td><td class="ied" onclick="inlineEdit(this,\'who\',' + idq + ')">' + whoTag(o.who) + '<span class="pen">✎</span></td>' +
       '<td class="n mn"><div class="ied" onclick="inlineEdit(this,\'cny\',' + idq + ')">' + (o.cny === '' ? '<span class="muted">-</span>' : fmt(o.cny)) + '<span class="pen">✎</span></div><div class="muted ied" onclick="inlineEdit(this,\'rate\',' + idq + ')">× ' + (Number(o.rate) > 0 ? fmt(o.rate, 3) : '—') + rateWarn(o.cny, o.rate) + '<span class="pen">✎</span></div></td>' +
       '<td class="n"><b>' + fmt(o.total) + '</b>' + (o.batch ? '<div class="muted sm2"' + (o.share === '' ? '' : ' title="運費權重 ' + fmt(o.share, 5) + '"') + '>' + fmt(o.twd) + ' ＋ 運 ' + fmt(o.ship) + '</div>' : '<div class="muted sm2">未含運費</div>') + '</td>' +
       '<td class="wrap">' + (lk ? '<a href="' + esc(lk) + '" target="_blank" rel="noopener">' + esc(o.batch) + '</a>' : esc(o.batch)) + '</td>' +
-      '<td' + (o.status === '已完成' ? '' : ' class="ied" onclick="inlineEdit(this,\'status\',' + idq + ')"') + '><span class="tag s-' + esc(o.status) + '">' + esc(o.status) + '</span>' + (isLocked(o) ? ' <span title="已鎖定：只能改成「已完成」，其他要改請先刪除整張集運單">🔒</span>' : '') + (o.status === '已完成' ? '' : '<span class="pen">✎</span>') + '</td><td class="wrap muted mn onlym">' + clip(o.note) + '</td>' +
-      '<td><button class="btn sm mtg" onclick="var r=this.closest(\'tr\');if(r.hasAttribute(\'data-open\')){r.removeAttribute(\'data-open\');this.textContent=\'更多 ▾\'}else{r.setAttribute(\'data-open\',1);this.textContent=\'收合 ▴\'}">更多 ▾</button><div class="oacts"><button class="btn sm" onclick="openOrder(' + idq + ')">編輯</button><button class="btn sm" onclick="openSplit(' + idq + ')">拆單</button><button class="btn sm danger" onclick="delOrder(' + idq + ')">刪</button></div></td></tr>';
+      '<td' + (o.status === '已完成' ? '' : ' class="ied" onclick="inlineEdit(this,\'status\',' + idq + ')"') + '><span class="tag s-' + esc(o.status) + '">' + esc(o.status) + '</span>' + (isLocked(o) ? ' <span title="已鎖定：只能改成「已完成」，其他要改請先刪除整張集運單">🔒</span>' : '') + (o.status === '已完成' ? '' : '<span class="pen">✎</span>') + '</td><td class="wrap muted mn onlym mx">' + clip(o.note) + '</td>' +
+      '<td class="oa"><button class="btn sm mtg" onclick="var r=this.closest(\'tr\');if(r.hasAttribute(\'data-open\')){r.removeAttribute(\'data-open\');this.textContent=\'更多 ▾\'}else{r.setAttribute(\'data-open\',1);this.textContent=\'收合 ▴\'}">更多 ▾</button><div class="oacts"><button class="btn sm" onclick="openOrder(' + idq + ')">編輯</button><button class="btn sm" onclick="openSplit(' + idq + ')">拆單</button><button class="btn sm danger" onclick="delOrder(' + idq + ')">刪</button></div></td>' + mcard(o, idq, miss, lk) + '</tr>';
   });
   $('o-table').innerHTML = h; applySort('o-table');
   renderBulk();
@@ -739,6 +755,25 @@ function whoTag(w) {
   var c = WHO_COLOR[w]; w = String(w == null ? '' : w);
   return c ? '<span class="wtag" style="background:' + c + '">' + esc(w) + '</span>' : esc(w);
 }
+/* ----- 手機版精簡卡片（電腦版隱藏） ----- */
+function mcard(o, idq, miss, lk) {
+  var ed = function (f, inner, cls) { return '<span class="ied' + (cls ? ' ' + cls : '') + '" onclick="inlineEdit(this,\'' + f + '\',' + idq + ')">' + inner + '<span class="pen">✎</span></span>'; };
+  var stOk = o.status !== '已完成';
+  var st = '<span class="tag s-' + esc(o.status) + '">' + esc(o.status) + '</span>' + (isLocked(o) ? '🔒' : '');
+  return '<td class="mcard">' +
+    '<div class="mc1">' + ed('name', String(o.name).trim() ? esc(o.name) : '<span class="warn">未填品名</span>', 'mname') + dyTag(o) +
+      (o.link ? '<a class="plink" href="' + esc(o.link) + '" target="_blank" rel="noopener">↗</a>' : '') +
+      (o.note ? '<span class="nicon" data-n="' + esc(o.note) + '" onclick="toast(this.dataset.n)">註</span>' : '') + '</div>' +
+    '<div class="mc2">' + ed('who', whoTag(o.who)) + (stOk ? ed('status', st) : st) + '<span class="muted">' + esc(String(o.date).slice(5).replace('-', '/')) + '</span>' +
+      (miss.length ? '<span class="bad mmiss">缺：' + esc(miss.join('、')) + '</span>' : '') + '</div>' +
+    '<div class="mc3"><span>¥' + ed('cny', o.cny === '' ? '-' : fmt(o.cny)) + ' ' + ed('rate', '× ' + (Number(o.rate) > 0 ? fmt(o.rate, 3) : '—') + rateWarn(o.cny, o.rate), 'muted') + '</span>' +
+      '<b class="mtw">NT$ ' + fmt(o.total) + '</b></div>' +
+    '<div class="mc4"><span>kg ' + ed('weight', noW(o) ? (o.batch ? '<span class="warn">未填</span>' : '—') : fmt(o.weight)) + '</span>' +
+      '<span class="muted">' + (o.batch ? fmt(o.twd) + ' ＋ 運 ' + fmt(o.ship) : '未含運費') + '</span></div>' +
+    (o.batch ? '<div class="mc5 muted">集運單：' + (lk ? '<a href="' + esc(lk) + '" target="_blank" rel="noopener">' + esc(o.batch) + '</a>' : esc(o.batch)) + '</div>' : '') +
+    '</td>';
+}
+
 /* ----- 背景儲存（列表上直接改）：畫面先更新，依序送出，不擋畫面 ----- */
 var BGQ = [], BGBUSY = false, LATEST = null, BGT = null;
 function bgTip(msg, cls, ms) {
