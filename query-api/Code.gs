@@ -102,7 +102,7 @@ function person_(masked) {
     var rows = g[n], due = 0;
     rows.forEach(function (o) { due += num_(o.twd) + num_(o.ship); });
     var paid = paidBy[n] || 0; dueAll += due; inBatchPaid += paid;
-    return { name: n, date: bmap[n] ? bmap[n].date : '', status: statusOf_(rows), due: r2_(due), paid: r2_(paid), unpaid: r2_(due - paid),
+    return { name: n, date: bmap[n] ? bmap[n].date : '', rate: bmap[n] ? bmap[n].rate : '', status: statusOf_(rows), due: r2_(due), paid: r2_(paid), unpaid: r2_(due - paid),
       rows: rows.map(function (o) { return { name: o.name, track: o.track, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny), rate: o.rate, twd: o.twd, ship: o.ship }; }) };
   });
   var unpaid = r2_(dueAll - paidAll);                                              // 預設自行加總

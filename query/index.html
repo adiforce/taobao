@@ -215,7 +215,7 @@ function renderP() {
   if (!list.length) h += '<div class="muted" style="padding:10px 0">沒有未付款的集運單 🎉</div>';
   list.forEach(function (b) {
     var tw = 0, ts = 0, tk = 0;
-    h += '<div class="bh" data-s="' + esc(String(b.name).toLowerCase()) + '"><b>📦 ' + esc(b.name) + '</b>' + stTag(b.status) + '<span class="muted">應付 ' + fmt(b.due, 0) + '　已付 ' + fmt(b.paid, 0) + '</span>' +
+    h += '<div class="bh" data-s="' + esc(String(b.name).toLowerCase()) + '"><b>📦 ' + esc(b.name) + '</b>' + stTag(b.status) + '<span class="muted">' + (b.rate ? '運費匯率 ' + fmt(b.rate, 3) + '　' : '') + '應付 ' + fmt(b.due, 0) + '　已付 ' + fmt(b.paid, 0) + '</span>' +
       (b.unpaid > 0.5 ? '<span class="tag unpaid">尚欠 ' + fmt(b.unpaid, 0) + '</span>' : b.unpaid < -0.5 ? '<span class="tag over">溢付 ' + fmt(-b.unpaid, 0) + '</span>' : '<span class="tag paid">✓ 已付款</span>') + '</div>' +
       '<div class="shtl"><table class="sht"><tr><th>品名</th><th>單號</th><th class="n">重量</th><th class="n">匯率</th><th class="n">商品</th><th class="n">運費</th><th class="n">小計</th></tr>';
     b.rows.forEach(function (o) {
@@ -284,7 +284,7 @@ function render(b) {
       '<div class="sm2">' + st + (p.paid > 0 && !p.payer ? ' <span class="muted">已收 ' + fmt(p.paid, 0) + '</span>' : '') + '</div></td></tr>';
   });
   r += '</table><table class="sht kv"><tr><td>總商品</td><td class="n">' + fmt(tw, 0) + '</td></tr><tr><td>總運費</td><td class="n">' + fmt(ts, 0) + '</td></tr>' +
-    (b.kg ? '<tr><td class="muted">計費</td><td class="n muted">' + fmt(b.kg) + ' kg × ¥' + fmt(b.unit) + ' × ' + fmt(b.rate, 3) + '</td></tr>' : '') +
+    (b.rate ? '<tr><td class="muted">運費匯率</td><td class="n muted">' + fmt(b.rate, 3) + '</td></tr>' : '') + (b.kg ? '<tr><td class="muted">計費</td><td class="n muted">' + fmt(b.kg) + ' kg × ¥' + fmt(b.unit) + ' × ' + fmt(b.rate, 3) + '</td></tr>' : '') +
     '<tr class="sum"><td>合計</td><td class="n">' + fmt(tw + ts, 0) + '</td></tr></table>';
   $('box').innerHTML = '<div id="sheet-cap" class="shtwrap"><div class="shthead"><b>📦 ' + esc(b.name) + '</b><span class="muted">' + esc(b.date || '') + (b.kg ? '　' + fmt(b.kg, 0) + ' kg' : '') + '</span>' + stTag(b.status) + '</div>' +
     '<div class="shtgrid"><div class="shtl">' + h + '</div><div class="shtr">' + r + '</div></div></div>';
