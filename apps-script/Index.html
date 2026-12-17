@@ -1105,11 +1105,17 @@ function doneBatch(name) {
 }
 
 /* ---------- 結算 ---------- */
+function unpaidOf(w) {              // 未付＝各集運單尚欠加總（單張差不到 0.5 元視為已收齊），再扣沒指定集運單的收款
+  var t = 0, paidBy = {}, free = 0;
+  D.payments.forEach(function (p) { if (p.who !== w) return; var a = Number(p.amount) || 0; if (p.batch) paidBy[p.batch] = (paidBy[p.batch] || 0) + a; else free += a; });
+  D.settle.matrix.forEach(function (r) { var d = Number(r.cells[w]) || 0, un = d - (paidBy[r.batch] || 0); if (Math.abs(un) >= 0.5) t += un; });
+  return t - free;
+}
 function renderSettle() {
   var S = D.settings, st = D.settle, R = Math.round;      // 結算金額：台幣四捨五入到整數
   var tDue = 0, tPaid = 0, tUn = 0, tPend = 0, h = '';
   st.persons.forEach(function (p) {
-    var due = R(p.due), paid = R(p.paid), pend = R(p.pending), isNum = typeof p.unpaid === 'number', un = due - paid;
+    var due = R(p.due), paid = R(p.paid), pend = R(p.pending), isNum = typeof p.unpaid === 'number', un = isNum ? R(unpaidOf(p.who)) : 0;
     tDue += due; tPaid += paid; tPend += pend; if (isNum) tUn += un;
     h += '<div class="kpi"><div class="kh">' + whoTag(p.who) + '<span style="display:flex;gap:6px"><button class="btn sm" data-w="' + esc(p.who) + '" onclick="openAna(this.dataset.w)">消費分析</button><button class="btn sm" data-w="' + esc(p.who) + '" onclick="openStmt(this.dataset.w)">對帳單</button></span></div>' +
       '<div><div class="kl">' + (isNum ? '未付' : '代墊人，不用收款') + '</div><div class="kv ' + (isNum ? (un > 0 ? 'bad' : 'ok') : 'muted') + '">' + (isNum ? fmt(un, 0) : '—') + '</div></div>' +
@@ -1463,7 +1469,7 @@ function buildStmt() {
     if (pl.length) { L.push('■ 付款紀錄'); pl.forEach(function (p) { L.push('　' + md(p.date) + '　NT$ ' + I(p.amount) + (p.method ? '（' + p.method + '）' : '') + (p.batch ? ' ' + p.batch : '')); }); L.push(''); }
   }
   if (isPayer) L.push('────────────', '應付合計　NT$ ' + I(due), '（你是代墊運費的人，這是自己的份，不用收）');
-  else if (bs.length) L.push('────────────', '應付　NT$ ' + I(due), '已付　NT$ ' + I(paidSum), '未付　NT$ ' + fmt(Math.round(due) - Math.round(paidSum), 0));
+  else if (bs.length) L.push('────────────', '應付　NT$ ' + I(due), '已付　NT$ ' + I(paidSum), '未付　NT$ ' + fmt(Math.round(bs.reduce(function (t, x) { var u = x.sub - x.paid; return t + (Math.abs(u) >= 0.5 ? u : 0); }, 0)), 0));
   if ($('st-pend').checked) {
     var pend = mine.filter(function (o) { return !o.batch; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
     if (pend.length) {
