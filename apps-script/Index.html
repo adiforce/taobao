@@ -480,6 +480,18 @@
   </div>
 </div></div>
 
+<!-- 已收 modal -->
+<div class="modal-bg" id="m-paid"><div class="modal">
+  <h3>登記已收</h3>
+  <div class="muted" id="pd-info" style="margin-bottom:10px"></div>
+  <div class="form f3">
+    <label>金額（台幣）<input type="number" id="pd-amt" step="1" inputmode="numeric"></label>
+    <label>付款日期<input type="date" id="pd-date"></label>
+    <label>方式<select id="pd-method"></select></label>
+  </div>
+  <div class="actions"><button class="btn" onclick="closeM('m-paid')">取消</button><button class="btn pri" onclick="savePaid()">確認登記</button></div>
+</div></div>
+
 <!-- 拆單 modal -->
 <div class="modal-bg" id="m-split"><div class="modal">
   <h3 id="sp-title">拆單</h3>
@@ -1268,10 +1280,19 @@ function anaSvg(months, vals) {          // 手刻折線圖，不用外部套件
   var area = 'M' + X(0) + ',' + Y(0) + ' L' + pts.join(' L') + ' L' + X(n - 1) + ',' + Y(0) + ' Z';
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + g + '<path d="' + area + '" fill="#ea580c" opacity=".1"/><polyline points="' + pts.join(' ') + '" fill="none" stroke="#ea580c" stroke-width="2.2" stroke-linejoin="round"/>' + dots + xl + '</svg>';
 }
-function markPaid(btn) {            // 補登一筆付款：金額預設＝該批未付，可改
-  var w = btn.dataset.w, b = btn.dataset.b, a = prompt(w + ' ' + b + '\n已收金額（台幣）：', btn.dataset.a);
-  if (a === null) return; a = Number(String(a).replace(/,/g, '')); if (!a) { toast('金額不正確', true); return; }
-  runR('addPayment', [{ date: today(), who: w, amount: a, method: '', batch: b, note: '補登' }], '已登記').catch(function () {});
+var PAID = null;
+function markPaid(btn) {            // 補登一筆付款：金額預設＝該批未付，可改；日期預設今天，方式可選
+  PAID = { who: btn.dataset.w, batch: btn.dataset.b };
+  $('pd-info').textContent = PAID.who + '　' + PAID.batch;
+  $('pd-amt').value = btn.dataset.a; $('pd-date').value = today();
+  $('pd-method').innerHTML = opts(D.settings.methods, '（不填）', $('p-method').value);
+  openM('m-paid');
+}
+function savePaid() {
+  var a = Number(String($('pd-amt').value).replace(/,/g, ''));
+  if (!a) { toast('金額不正確', true); return; }
+  if (!$('pd-date').value) { toast('請選日期', true); return; }
+  runR('addPayment', [{ date: $('pd-date').value, who: PAID.who, amount: a, method: $('pd-method').value, batch: PAID.batch, note: '' }], '已登記').then(function () { closeM('m-paid'); }).catch(function () {});
 }
 
 /* ---------- 付款 ---------- */
