@@ -35,7 +35,7 @@ function orders_() {
   if (last < 2) return [];
   return s.getRange(2, 1, last - 1, 20).getValues().map(function (r, i) {
     return { name: String(r[2]), track: String(r[3]), weight: r[4] === '' ? '' : num_(r[4]), who: String(r[5]),
-      cny: r[6], batch: String(r[8]), status: String(r[9]),
+      cny: r[6], rate: r[7] === '' ? '' : num_(r[7]), batch: String(r[8]), status: String(r[9]),
       twd: r[14] === '' ? '' : num_(r[14]), share: r[15] === '' ? '' : num_(r[15]),
       ship: r[16] === '' ? '' : num_(r[16]), total: r[17] === '' ? '' : num_(r[17]), date: d2s_(r[1]), row: i };
   });
@@ -103,7 +103,7 @@ function person_(masked) {
     rows.forEach(function (o) { due += num_(o.twd) + num_(o.ship); });
     var paid = paidBy[n] || 0; dueAll += due; inBatchPaid += paid;
     return { name: n, date: bmap[n] ? bmap[n].date : '', status: statusOf_(rows), due: r2_(due), paid: r2_(paid), unpaid: r2_(due - paid),
-      rows: rows.map(function (o) { return { name: o.name, track: o.track, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny), twd: o.twd, ship: o.ship }; }) };
+      rows: rows.map(function (o) { return { name: o.name, track: o.track, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny), rate: o.rate, twd: o.twd, ship: o.ship }; }) };
   });
   var unpaid = r2_(dueAll - paidAll);                                              // 預設自行加總
   var st = sh_('結算').getRange(2, 1, 8, 4).getValues();                           // 有「結算」分頁數字就以它為準
@@ -120,7 +120,7 @@ function pending_() {
   os.forEach(function (o) {
     if (!seen[o.who]) { seen[o.who] = { who: mask_(o.who), n: 0, a: 0, rows: [] }; persons.push(seen[o.who]); }
     var p = seen[o.who], a = num_(o.twd); p.n++; p.a += a; total += a;
-    p.rows.push({ date: o.date, name: o.name, track: o.track, status: o.status, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny), twd: o.twd });
+    p.rows.push({ date: o.date, name: o.name, track: o.track, status: o.status, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny), rate: o.rate, twd: o.twd });
   });
   return { persons: persons, count: os.length, total: r2_(total) };
 }
@@ -144,7 +144,7 @@ function batch_(name) {
   return {
     name: b.name, date: b.date, kg: b.kg, unit: b.unit, rate: b.rate, link: b.link, status: statusOf_(rows),
     rows: rows.map(function (o) {
-      return { who: mask_(o.who), name: o.name, track: o.track, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny),
+      return { who: mask_(o.who), name: o.name, track: o.track, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny), rate: o.rate,
         twd: o.twd, ship: o.ship };
     }),
     persons: persons
