@@ -43,9 +43,10 @@ function orders_() {
 function batches_() {
   var s = sh_('運費批次'), last = lastRow_(s);
   if (last < 2) return [];
-  return s.getRange(2, 1, last - 1, 14).getValues().map(function (r, i) {
+  return s.getRange(2, 1, last - 1, 19).getValues().map(function (r, i) {
     return { name: String(r[0]), date: d2s_(r[1]), kg: num_(r[2]), unit: num_(r[3]), cny: num_(r[4]), rate: num_(r[5]),
-      link: String(r[6]), twd: num_(r[8]), count: num_(r[9]), total: num_(r[13]), row: i };
+      link: String(r[6]), twd: num_(r[8]), count: num_(r[9]), total: num_(r[13]),
+      r1: r[16] === '' ? null : num_(r[16]), r2: r[17] === '' ? null : num_(r[17]), r3: r[18] === '' ? null : num_(r[18]), row: i };
   });
 }
 function payments_() {
@@ -125,6 +126,14 @@ function pending_() {
   return { persons: persons, count: os.length, total: r2_(total) };
 }
 
+// 刷卡手續費（台幣）：(運費¥ ＋ 淘寶手續費) × 刷卡手續費率 × 匯率；費率用該集運單當初凍結的，沒有就用「設定」目前的
+function cardFee_(b) {
+  var st = sh_('設定').getRange(2, 2, 2, 1).getValues();                      // B2 淘寶手續費率、B3 刷卡手續費率
+  var fee = b.r1 != null ? b.r1 : num_(st[0][0]), card = b.r2 != null ? b.r2 : num_(st[1][0]);
+  var g = b.cny || 0;
+  return r2_((g + g * fee) * card * (b.rate || 0));
+}
+
 function batch_(name) {
   name = String(name || '');
   var b = batches_().filter(function (x) { return x.name === name; })[0];
@@ -142,7 +151,7 @@ function batch_(name) {
     var p = seen[o.who]; p.n++; p.a += num_(o.twd); p.s += num_(o.ship);
   });
   return {
-    name: b.name, date: b.date, kg: b.kg, unit: b.unit, rate: b.rate, link: b.link, status: statusOf_(rows),
+    name: b.name, date: b.date, kg: b.kg, unit: b.unit, rate: b.rate, cardFee: cardFee_(b), link: b.link, status: statusOf_(rows),
     rows: rows.map(function (o) {
       return { who: mask_(o.who), name: o.name, track: o.track, weight: o.weight, cny: o.cny === '' ? '' : num_(o.cny), rate: o.rate,
         twd: o.twd, ship: o.ship };
