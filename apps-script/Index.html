@@ -1329,6 +1329,7 @@ function renderBulk() {
   var n = Object.keys(SEL).length, kg = 0, miss = 0;
   D.orders.forEach(function (o) { if (SEL[o.id]) { if (noW(o)) miss++; else kg += Number(o.weight) || 0; } });
   $('bulk').classList.toggle('hide', !n); $('bulk-n').textContent = n;
+  window.TIER_KG = kg; window.TIER_RATE = (D.settings && D.settings.defRate) || 0; if ($('tier-box').classList.contains('on')) tierRender();
   $('bulk-kg').innerHTML = '共 <b>' + fmt(kg, 2).replace(/\.?0+$/, '') + '</b> kg' + (miss ? '（' + miss + ' 筆未填重量）' : '');
 }
 function clearSel() { SEL = {}; renderOrders(); }
@@ -1649,5 +1650,34 @@ function labelize(root) {
   [].forEach.call(document.querySelectorAll('table'), labelize);
 })();
 </script>
+<!-- 運費級距浮動視窗 -->
+<style>
+  #tier-btn { position:fixed; right:14px; bottom:84px; z-index:45; border:1px solid #d6d3d1; background:#fff; color:#1c1917; border-radius:999px; padding:8px 14px; font-size:14px; box-shadow:0 4px 14px rgba(0,0,0,.15); cursor:pointer; }
+  #tier-box { position:fixed; right:14px; bottom:132px; z-index:46; background:#fff; border:1px solid #e7e5e4; border-radius:14px; padding:12px 14px; box-shadow:0 10px 30px rgba(0,0,0,.2); display:none; min-width:210px; font-size:14px; }
+  #tier-box.on { display:block; }
+  #tier-box h4 { margin:0 0 8px; font-size:15px; display:flex; justify-content:space-between; align-items:center; }
+  #tier-box h4 span { cursor:pointer; color:#78716c; padding:0 4px; }
+  #tier-box table { border-collapse:collapse; width:100%; }
+  #tier-box td { padding:5px 4px; border-top:1px solid #f5f5f4; }
+  #tier-box td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  #tier-box tr.cur td { background:#fff7ed; font-weight:700; }
+  #tier-box .tn { color:#78716c; font-size:12px; margin-top:6px; }
+</style>
+<button id="tier-btn" type="button" onclick="tierToggle()">💰 級距</button>
+<div id="tier-box"><h4><b>運費級距（¥/公斤）</b><span onclick="tierToggle()">✕</span></h4><table id="tier-tb"></table><div class="tn" id="tier-note"></div></div>
+<script>
+var TIERS = [{ a: 3, b: 5, p: 17 }, { a: 6, b: 10, p: 14 }, { a: 11, b: null, p: 11 }];   // 級距：公斤區間 → ¥/公斤
+function tierToggle() { var el = document.getElementById('tier-box'); el.classList.toggle('on'); if (el.classList.contains('on')) tierRender(); }
+function tierRender() {
+  var kg = window.TIER_KG || 0, rate = window.TIER_RATE || 0, h = '', cur = null;
+  TIERS.forEach(function (t) { if (kg >= t.a && (t.b == null || kg < t.b + 1)) cur = t; });
+  TIERS.forEach(function (t) {
+    h += '<tr' + (t === cur ? ' class="cur"' : '') + '><td>' + t.a + (t.b == null ? ' kg 以上' : '～' + t.b + ' kg') + '</td><td class="n">¥' + t.p + '</td>' + (rate ? '<td class="n">≈ NT$ ' + (Math.round(t.p * rate * 10) / 10) + '</td>' : '') + '</tr>';
+  });
+  document.getElementById('tier-tb').innerHTML = h;
+  document.getElementById('tier-note').textContent = (kg ? '目前 ' + (Math.round(kg * 100) / 100) + ' kg' + (cur ? '：每公斤 ¥' + cur.p : '：未達 3 kg') : '') + (rate ? (kg ? '　' : '') + '匯率 ' + rate : '');
+}
+</script>
+
 </body>
 </html>
