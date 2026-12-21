@@ -329,7 +329,7 @@
       </div>
     </div>
     <div class="tablewrap"><table id="o-table"></table></div>
-    <div class="bulk hide" id="bulk">已選 <b id="bulk-n">0</b> 筆<button class="btn pri" onclick="openBatchFromSel()">建立集運單</button><select id="bulk-batch"></select><select id="bulk-status"></select><button class="btn" onclick="bulkApply()">套用</button><button class="btn" onclick="clearSel()">取消</button></div>
+    <div class="bulk hide" id="bulk">已選 <b id="bulk-n">0</b> 筆　<span id="bulk-kg"></span><button class="btn pri" onclick="openBatchFromSel()">建立集運單</button><select id="bulk-batch"></select><select id="bulk-status"></select><button class="btn" onclick="bulkApply()">套用</button><button class="btn" onclick="clearSel()">取消</button></div>
   </section>
 
   <!-- 集運單 -->
@@ -1325,7 +1325,12 @@ function delPay(row, who, amount) {
 /* ---------- 多選 / 集運單指派 ---------- */
 function toggleSel(id, on) { if (on) SEL[id] = 1; else delete SEL[id]; renderBulk(); }
 function selAll(on) { visibleIds.forEach(function (id) { if (on) SEL[id] = 1; else delete SEL[id]; }); renderOrders(); }
-function renderBulk() { var n = Object.keys(SEL).length; $('bulk').classList.toggle('hide', !n); $('bulk-n').textContent = n; }
+function renderBulk() {
+  var n = Object.keys(SEL).length, kg = 0, miss = 0;
+  D.orders.forEach(function (o) { if (SEL[o.id]) { if (noW(o)) miss++; else kg += Number(o.weight) || 0; } });
+  $('bulk').classList.toggle('hide', !n); $('bulk-n').textContent = n;
+  $('bulk-kg').innerHTML = '共 <b>' + fmt(kg, 2).replace(/\.?0+$/, '') + '</b> kg' + (miss ? '（' + miss + ' 筆未填重量）' : '');
+}
 function clearSel() { SEL = {}; renderOrders(); }
 function bulkApply() {
   var ids = Object.keys(SEL), b = $('bulk-batch').value, st = $('bulk-status').value;
