@@ -287,7 +287,7 @@ function render(b) {
   r += '</table><table class="sht kv"><tr><td>總商品</td><td class="n">' + fm(tw) + '</td></tr><tr><td>總運費</td><td class="n">' + fm(ts) + '</td></tr>' +
     (b.rate ? '<tr><td class="muted">運費匯率</td><td class="n muted">' + fmt(b.rate, 3) + '</td></tr>' : '') + (b.kg ? '<tr><td class="muted">計費</td><td class="n muted">' + fmt(b.kg) + ' kg × ¥' + fmt(b.unit) + ' × ' + fmt(b.rate, 3) + '</td></tr>' : '') +
     '<tr class="sum"><td>合計</td><td class="n">' + fm(tw + ts) + '</td></tr></table>';
-  $('box').innerHTML = '<div id="sheet-cap" class="shtwrap"><div class="shthead"><b>📦 ' + esc(b.name) + '</b><span class="muted">' + esc(b.date || '') + (b.kg ? '　' + fmt(b.kg, 0) + ' kg' : '') + '</span>' + stTag(b.status) + '</div>' +
+  $('box').innerHTML = '<div id="sheet-cap" class="shtwrap"><div class="shthead"><b>📦 ' + esc(b.name) + '</b><span class="muted">' + esc(b.date || '') + (b.kg ? '　' + fmt(b.kg, 2).replace(/\.?0+$/, '') + ' kg' : '') + '</span>' + stTag(b.status) + '</div>' +
     '<div class="shtgrid"><div class="shtl">' + h + '</div><div class="shtr">' + r + '</div></div></div>';
   $('box').style.display = ''; $('save').classList.remove('hide'); $('save').disabled = false;
   $('meta').innerHTML = b.link ? '<a href="' + esc(b.link) + '" target="_blank" rel="noopener">查貨態 ↗</a>' : '';
