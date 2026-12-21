@@ -621,7 +621,7 @@ function renderAll() {
   var keep = { st: $('f-status').dataset.def || $('f-status').value, who: $('f-who').value, b: $('f-batch').value, pf: $('p-filter').value };
   $('f-status').innerHTML = opts(s.statuses, '所有狀態', keep.st); delete $('f-status').dataset.def;
   $('f-who').innerHTML = opts(s.people, '所有人', keep.who);
-  $('f-batch').innerHTML = '<option value="">所有集運單</option><option value="__none">（未集運）</option>' + D.batches.map(function (b) { return '<option' + (b.name === keep.b ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('');
+  $('f-batch').innerHTML = '<option value="">所有集運單</option><option value="__none">（未集運）</option>' + D.batches.slice().reverse().map(function (b) { return '<option' + (b.name === keep.b ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('');
   if (first || keep.b === '__none') $('f-batch').value = '__none';
   $('p-who').innerHTML = opts(s.people.filter(function (p) { return p !== s.payer; }));
   $('p-method').innerHTML = opts(s.methods);
@@ -732,7 +732,7 @@ function openOrder(id) {
   $('o-again-wrap').style.display = o ? 'none' : '';
   $('o-who').innerHTML = opts(s.people, null, o ? o.who : (editOrderKeep.who || s.payer)) + '<option value="__new">＋ 新增人員…</option>';
   $('o-newwho').classList.add('hide'); $('o-newwho-in').value = '';
-  $('o-batch').innerHTML = opts(D.batches.map(function (b) { return b.name; }), '（待集運）', o ? o.batch : '');
+  $('o-batch').innerHTML = opts(D.batches.slice().reverse().map(function (b) { return b.name; }), '（待集運）', o ? o.batch : '');
   $('o-status').innerHTML = opts(s.statuses, null, o ? o.status : s.statuses[0]);
   var lk = !!(o && isLocked(o));
   $('o-status').disabled = lk; $('o-batch').disabled = lk; $('o-lock').classList.toggle('hide', !lk);
