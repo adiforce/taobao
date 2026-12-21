@@ -1389,7 +1389,7 @@ function openSheet(name) {        // 集運單明細小表格：左邊每筆明�
   r += '</table><table class="sht kv"><tr><td>總商品</td><td class="n">' + fmt(tw) + '</td></tr><tr><td>總運費</td><td class="n">' + fmt(ts) + '</td></tr>' +
     (b.kg ? '<tr><td class="muted">計費</td><td class="n muted">' + fmt(b.kg) + ' kg × ¥' + fmt(b.unit) + ' × ' + fmt(b.rate, 3) + '</td></tr>' : '') +
     '<tr class="sum"><td>合計</td><td class="n">' + fmt(tw + ts) + '</td></tr></table>';
-  $('sheet-box').innerHTML = '<div id="sheet-cap" class="shtwrap"><div class="shthead"><b>📦 ' + esc(name) + '</b><span class="muted">' + esc(b.date || '') + (b.kg ? '　' + fmt(b.kg, 0) + ' kg' : '') + '</span></div>' +
+  $('sheet-box').innerHTML = '<div id="sheet-cap" class="shtwrap"><div class="shthead"><b>📦 ' + esc(name) + '</b><span class="muted">' + esc(b.date || '') + (b.kg ? '　' + fmt(b.kg, 2).replace(/\.?0+$/, '') + ' kg' : '') + '</span></div>' +
     '<div class="shtgrid"><div class="shtl">' + h + '</div><div class="shtr">' + r + '</div></div></div>';
   openM('m-sheet');
 }
