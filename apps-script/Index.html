@@ -994,6 +994,8 @@ function openBatchFromSel() {
   if (!ids.length) { toast('請先勾選要集運的訂單', true); return; }
   var rows = D.orders.filter(function (o) { return SEL[o.id]; }), kg = 0, miss = 0;
   rows.forEach(function (o) { if (noW(o)) miss++; else kg += Number(o.weight); });
+  var had = rows.filter(function (o) { return o.batch; });                       // 已經有集運單號的不能再建新集運單
+  if (had.length) { toast('有 ' + had.length + ' 筆已有集運單號，不能建立集運單：' + had.slice(0, 3).map(function (o) { return o.name + '（' + o.batch + '）'; }).join('、') + (had.length > 3 ? ' …' : ''), true); return; }
   var bad = rows.filter(function (o) { return o.status !== '在集運倉'; });      // 只有「在集運倉」的訂單才能建集運單
   if (bad.length) {
     toast('有 ' + bad.length + ' 筆不是「在集運倉」，不能建集運單：' + bad.slice(0, 3).map(function (o) { return o.name + '（' + o.status + '）'; }).join('、') + (bad.length > 3 ? ' …' : ''), true);
@@ -1327,7 +1329,9 @@ function toggleSel(id, on) { if (on) SEL[id] = 1; else delete SEL[id]; renderBul
 function selAll(on) { visibleIds.forEach(function (id) { if (on) SEL[id] = 1; else delete SEL[id]; }); renderOrders(); }
 function renderBulk() {
   var n = Object.keys(SEL).length, kg = 0, miss = 0;
-  D.orders.forEach(function (o) { if (SEL[o.id]) { if (noW(o)) miss++; else kg += Number(o.weight) || 0; } });
+  var hasB = 0;
+  D.orders.forEach(function (o) { if (SEL[o.id]) { if (o.batch) hasB++; if (noW(o)) miss++; else kg += Number(o.weight) || 0; } });
+  var cb = document.querySelector('#bulk .btn.pri'); cb.disabled = hasB > 0; cb.style.opacity = hasB ? '.4' : ''; cb.title = hasB ? '已選的有 ' + hasB + ' 筆已有集運單號，不能建立集運單' : '';
   $('bulk').classList.toggle('hide', !n); $('bulk-n').textContent = n;
   window.TIER_KG = kg; window.TIER_RATE = (D.settings && D.settings.defRate) || 0; if ($('tier-box').classList.contains('on')) tierRender();
   $('bulk-kg').innerHTML = '共 <b>' + fmt(kg, 2).replace(/\.?0+$/, '') + '</b> kg' + (miss ? '（' + miss + ' 筆未填重量）' : '');
